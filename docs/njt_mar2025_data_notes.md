@@ -47,7 +47,7 @@ stop_seq, boardings, alightings, lat, lon`
 | Route 67 | 170 vs 170 min |
 | Route 64 | 144 vs 139 min |
 | Arrival deviation at timepoints | median 2.5 min late; 34% > 5 min late; 17% early |
-| Median stop-to-stop segment | 53 s, 0.63 km, 43 km/h implied |
+| Median stop-to-stop segment | 53 s, 0.39 mi, 27 mph implied |
 
 ### What the charts show
 - **Ridership is a classic commuter shape** (`apc_hourly_profile.png`): weekday
@@ -101,8 +101,9 @@ stop_seq, boardings, alightings, lat, lon`
   segment.
 - `msg_type` 1 is 97% of rows (periodic location). Types 2-11 are event
   messages (door, stop, etc.); their meaning needs the vendor spec.
-- **`speed` is km/h**, verified by regressing on GPS-derived speed
-  (median ratio 1.06). Values > 130 are noise.
+- **`speed` is reported in km/h** (verified by regressing on GPS-derived
+  speed, median ratio 1.06) and converted to **mph** (`speed_mph`) in
+  `njt_explore_avl.py`. Values above 80 mph are dropped as noise.
 - **`deviation`** is minutes late (+) / early (-), saturated at +-63/64.
   69% of pings report exactly 0, so it is only populated on some vehicles or
   states. The APC timepoint deviation is a better lateness measure.
@@ -115,16 +116,16 @@ stop_seq, boardings, alightings, lat, lon`
 | Weekday pings / distinct vehicles per day | ~100k / ~215 |
 | Median ping interval | 30 s (99% within 2 min) |
 | On-route share | 90% |
-| Weekday median moving speed | 63 km/h at 06:00, 45-48 km/h from 11:00 to 21:00 |
+| Weekday median moving speed | 39 mph at 06:00, 28-30 mph from 11:00 to 21:00 |
 
 ### What the charts show
 - **The corridor and its speed structure** (`avl_maps.png`): US-9 is the dense
-  north-south spine at 30-50 km/h; the diagonal (I-195 / GSP) runs at 80+ km/h;
+  north-south spine at 20-30 mph; the diagonal (I-195 / GSP) runs at 50+ mph;
   the Freehold Center / Route 33 area around lat 40.25 is the slowest cluster.
 - **AM vs PM** (`avl_speed_maps_peaks.png`): the PM peak has far more coverage
   and lower corridor speeds; AM inbound trips mostly use the highway diagonal.
 - **Depot behaviour** (`avl_sample_vehicle_day.png`): vehicles sit at lat 40.197
-  (the Howell garage) for hours with speed 0. Filter `speed > 3` and
+  (the Howell garage) for hours with speed 0. Filter `speed_mph > 2` and
   `onroute == 1` for any speed analysis.
 
 ## 3. Linking the two datasets
@@ -135,7 +136,8 @@ stop_seq, boardings, alightings, lat, lon`
 - Proposed join: for each APC trip, take pings with the same `vehicle` and
   `ts` between the trip's first departure and last arrival on that service
   date. Then snap pings to the trip's stop sequence (nearest stop within ~50 m)
-  to get GPS-based arrival times and stop-to-stop trajectories at 30 s resolution.
+  to get GPS-based arrival times and stop-to-stop trajectories at 30 s resolution
+  (`njt_corridor_pings.py` does the corridor-projection half of this).
 
 ## 4. Performance metrics (`njt_performance.py`)
 
@@ -178,40 +180,52 @@ Headline results, all days:
   seats on average and above capacity at p90. Outbound midday and PM peak
   loads at Old Bridge are ~45. No other route averages above 40.
 
-## 4b. US-9 corridor travel times (`njt_corridor.py`)
+## 4b. US-9 corridor travel times (`njt_corridor.py`, `njt_corridor_pings.py`)
+
+All units are US: miles, mph, feet.
 
 The corridor is the US-9 centreline from Lakewood Bus Terminal to Old Bridge
-Park & Ride (40.7 km), hardcoded from the route 139 timepoints. Stops within
-2.5 km of it count as corridor stops (183 locations); this keeps the
-Freehold Center loop that the buses actually run and drops the
-Englishtown / Tennent pattern variants. Timepoint pseudo-stops and named stops
-at the same coordinates are merged into one location.
+Park & Ride (25.3 mi), hardcoded in `njt_corridor_geo.py` from the route 139
+timepoints. Stops within 1.5 mi of it count as corridor stops (182
+locations); this keeps the Freehold Center loop that the buses actually run
+and drops the Englishtown / Tennent pattern variants. Timepoint pseudo-stops
+and named stops at the same coordinates are merged into one location.
 
 | Output | Content |
 |---|---|
-| `corr_locations.csv` | corridor stop locations with km position along US-9 |
-| `corr_segment_times.csv` | stop-to-stop times (dep -> next arr) per direction, day type, period; n, median, p25/p75/p90, km, km/h |
-| `corr_trips.csv`, `corr_summary_by_period.csv` | each trip's corridor traversal: km covered, observed minutes, scheduled minutes between corridor timepoints |
+| `corr_locations.csv` | corridor stop locations with mile position along US-9 |
+| `corr_segment_times.csv` | stop-to-stop times (dep -> next arr) per direction, day type, period; n, median, p25/p75/p90, miles, mph |
+| `corr_trips.csv`, `corr_summary_by_period.csv` | each trip's corridor traversal: miles covered, observed minutes, scheduled minutes between corridor timepoints |
 | `corr_timepoint_profile.csv` | cumulative scheduled vs observed minutes along the timepoint chain per route / direction / period |
+| `corr_link_pings.csv` | AVL pings within 200 ft of US-9 per stop-to-stop link: count, vehicles, median moving mph, stopped share (949k pings matched) |
 
 Weekday near-full traversals (>= 75% of the corridor):
 
 | Direction | Period | Trips | Observed median | Scheduled | Speed |
 |---|---|---|---|---|---|
-| Northbound | AM peak | 309 | 58 min | 60 | 41 km/h |
-| Northbound | Midday | 443 | 68 min | 65 | 36 km/h |
-| Northbound | PM peak | 308 | 69 min | 65 | 35 km/h |
-| Southbound | AM peak | 133 | 60 min | 56 | 41 km/h |
-| Southbound | Midday | 319 | 70 min | 67 | 35 km/h |
-| Southbound | PM peak | 462 | 67 min | 68 | 36 km/h |
+| Northbound | AM peak | 309 | 58 min | 60 | 26 mph |
+| Northbound | Midday | 443 | 68 min | 65 | 22 mph |
+| Northbound | PM peak | 308 | 69 min | 65 | 22 mph |
+| Southbound | AM peak | 133 | 60 min | 56 | 25 mph |
+| Southbound | Midday | 319 | 70 min | 67 | 22 mph |
+| Southbound | PM peak | 462 | 67 min | 68 | 22 mph |
 
 - Midday and PM corridor runs take 3-4 min longer than scheduled; early
   morning runs are 4-7 min faster. The schedule is close to observed medians
   but the p90 is 15-20 min above the median in every period.
-- Slowest segments per km are the terminal approaches (Lakewood Bus
+- Slowest segments per mile are the terminal approaches (Lakewood Bus
   Terminal), the Freehold downtown loop (Rt-79 / Park Ave / Main St), the
   Freehold Raceway Mall entry, and the Union Hill Rd Park & Ride block.
-  Mid-corridor US-9 segments run 40-55 km/h.
+  Mid-corridor US-9 segments run 25-35 mph.
+
+### Segment selection and export
+The dashboard's corridor tab lets you click segments (or two stops for a
+span) and computes travel time for trips that cover the whole selection,
+client-side, from the embedded per-trip segment times (265k records). It
+downloads per-trip times, per-route summaries, trip totals, the AVL ping
+summary per link, and a `selection.json`. `njt_export_selection.py` takes
+that JSON and writes the same tables plus every raw AVL ping inside the
+selected links (from `corr_pings.parquet`).
 
 ## 5. Dashboard (`njt_build_dashboard.py`)
 
@@ -220,8 +234,10 @@ page built from `html/njt_dashboard_template.html`. It embeds stop
 performance for every route x direction x day type x period, load profiles,
 OTP by hour, daily OTP, trip-level records and a 0.001-degree grid of AVL
 pings (count, vehicles, median moving speed, stopped share) for all days,
-each weekday period, and weekends. Filters live in the URL hash; download
-buttons export the filtered stops, trips, ping grid and load profile as CSV.
+each weekday period, and weekends. The layout is a full-height map (60%)
+beside a scrollable chart column (40%); the Filters button slides out a 20%
+drawer. Filters, tab, drawer state and segment selection live in the URL
+hash; download buttons export the filtered tables as CSV.
 
 ## 6. Modeling-ready tables already produced
 
@@ -230,7 +246,8 @@ buttons export the filtered stops, trips, ping grid and load profile as CSV.
 | `data/processed/njt_mar2025/apc.parquet` | trip x stop | dwell, load, boarding models |
 | `data/processed/njt_mar2025/apc_trips.parquet` | trip | end-to-end travel time, reliability |
 | `data/processed/njt_mar2025/apc_segments.parquet` | consecutive stop pair | segment travel time / speed |
-| `data/processed/njt_mar2025/avl_clean.parquet` | ping (+ gap, step distance, GPS speed) | trajectory, corridor speed |
+| `data/processed/njt_mar2025/avl_clean.parquet` | ping (+ gap, step miles, GPS mph, `speed_mph`) | trajectory, corridor speed |
+| `data/processed/njt_mar2025/corr_pings.parquet` | corridor ping (mile position, direction, mph) | segment-level AVL analysis, selection export |
 
 | `data/processed/njt_mar2025/perf_trips.parquet` | trip (+ origin/destination OTP, period) | reliability models |
 | `data/processed/njt_mar2025/perf_stops*.parquet` | route x direction x stop (x day type x period) | stop-level models, dashboard |

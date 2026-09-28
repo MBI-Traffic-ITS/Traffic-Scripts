@@ -24,7 +24,7 @@ from paths import HTML, OUTPUTS_REPORTS  # noqa: E402
 REP = OUTPUTS_REPORTS / "njt_mar2025"
 TEMPLATE = HTML / "njt_dashboard_template.html"
 OUT = REP / "njt_dashboard.html"
-GRID = 0.001  # degrees, ~110 m north-south / ~85 m east-west
+GRID = 0.001  # degrees, ~360 ft north-south / ~280 ft east-west
 
 
 def log(*a):
@@ -41,7 +41,7 @@ def r(x, nd=2):
 apc = load_apc()
 trips = pd.read_parquet(PROC / "perf_trips.parquet")
 load = pd.read_parquet(PROC / "perf_load.parquet")
-avl = pd.read_parquet(PROC / "avl_clean.parquet", columns=["ts", "lat", "lon", "speed_kmh", "onroute", "vehicle", "hour", "weekend"])
+avl = pd.read_parquet(PROC / "avl_clean.parquet", columns=["ts", "lat", "lon", "speed_mph", "onroute", "vehicle", "hour", "weekend"])
 log(f"apc {len(apc):,} | trips {len(trips):,} | load rows {len(load):,} | avl {len(avl):,}")
 
 routes = (trips.groupby("route").agg(name=("route_name", "first"), trips=("trip_uid", "size"))
@@ -121,14 +121,14 @@ TRIP_COLS = ["trip_uid", "date", "route", "direction", "pattern", "bus", "start_
 mv = avl[(avl.onroute == 1)].copy()
 mv["glat"] = (mv.lat / GRID).round() * GRID
 mv["glon"] = (mv.lon / GRID).round() * GRID
-mv["moving"] = mv.speed_kmh > 3
+mv["moving"] = mv.speed_mph > 2
 mv["period"] = pd.cut(mv.hour, bins=[0] + [p[3] for p in PERIODS], labels=[p[0] for p in PERIODS], right=False, include_lowest=True).astype("string")
 
 
 def grid(df):
     g = df.groupby(["glat", "glon"], observed=True)
     out = g.agg(n=("lat", "size"), veh=("vehicle", "nunique"))
-    spd = df[df.moving].groupby(["glat", "glon"], observed=True).speed_kmh.median().rename("spd")
+    spd = df[df.moving].groupby(["glat", "glon"], observed=True).speed_mph.median().rename("spd")
     stop_share = (~df.moving).groupby([df.glat, df.glon]).mean().rename("stopped")
     return out.join(spd).join(stop_share)
 
@@ -161,27 +161,51 @@ if (PROC / "corr_locs.parquet").exists():
     seg_agg = pd.read_parquet(PROC / "corr_seg_agg.parquet")
     ctrips = pd.read_parquet(PROC / "corr_trips.parquet")
     prof = pd.read_parquet(PROC / "corr_profile.parquet")
-    corr_len = float(locs.pos_km.max() - locs.pos_km.min())
+    corr_len = float(locs.pos_mi.max() - locs.pos_mi.min())
     corr = {
-        "length_km": round(corr_len, 1),
+        "length_mi": round(corr_len, 1),
         "bbox": [[float(locs.lat.min()), float(locs.lon.min())], [float(locs.lat.max()), float(locs.lon.max())]],
-        "loc_cols": ["loc_id", "desc", "lat", "lon", "pos_km", "timepoint"],
-        "locs": [[int(x.loc_id), x.stop_desc, r(x.lat, 5), r(x.lon, 5), r(x.pos_km, 2), bool(x.is_tp)] for x in locs.itertuples(index=False)],
-        "seg_cols": ["from_loc", "to_loc", "dir", "route", "daytype", "period", "n", "trips", "med_s", "p25_s", "p75_s", "p90_s", "km", "med_kmh", "min_per_km", "med_to_dwell_s"],
+        "loc_cols": ["loc_id", "desc", "lat", "lon", "pos_mi", "timepoint"],
+        "locs": [[int(x.loc_id), x.stop_desc, r(x.lat, 5), r(x.lon, 5), r(x.pos_mi, 2), bool(x.is_tp)] for x in locs.itertuples(index=False)],
+        "seg_cols": ["from_loc", "to_loc", "dir", "route", "daytype", "period", "n", "trips", "med_s", "p25_s", "p75_s", "p90_s", "mi", "med_mph", "min_per_mi", "med_to_dwell_s"],
         "segs": [[int(x.from_loc), int(x.to_loc), x.dir, int(x.route), x.daytype, x.period, int(x.n), int(x.trips), r(x.med_s, 0), r(x.p25_s, 0),
-                  r(x.p75_s, 0), r(x.p90_s, 0), r(x.km, 3), r(x.med_kmh, 1), r(x.min_per_km, 2), r(x.med_to_dwell_s, 0)]
+                  r(x.p75_s, 0), r(x.p90_s, 0), r(x.mi, 3), r(x.med_mph, 1), r(x.min_per_mi, 2), r(x.med_to_dwell_s, 0)]
                  for x in seg_agg.itertuples(index=False)],
-        "trip_cols": ["trip_uid", "date", "route", "direction", "dir", "daytype", "period", "start_hour", "bus", "from_desc", "to_desc", "km",
-                      "obs_min", "kmh", "tp_from_desc", "tp_to_desc", "tp_km", "tp_obs_min", "tp_sched_min", "boardings", "max_load"],
+        "trip_cols": ["trip_uid", "date", "route", "direction", "dir", "daytype", "period", "start_hour", "bus", "from_desc", "to_desc", "mi",
+                      "obs_min", "mph", "tp_from_desc", "tp_to_desc", "tp_mi", "tp_obs_min", "tp_sched_min", "boardings", "max_load"],
         "trips": [[x.trip_uid, x.service_date.strftime("%Y-%m-%d"), int(x.route), x.direction, x.dir, x.daytype, x.period,
                    int(x.start_hour) if pd.notna(x.start_hour) else None, int(x.bus) if pd.notna(x.bus) else None,
-                   x.from_desc, x.to_desc, r(x.km, 1), r(x.obs_min, 1), r(x.kmh, 1), x.tp_from_desc, x.tp_to_desc, r(x.tp_km, 1),
+                   x.from_desc, x.to_desc, r(x.mi, 1), r(x.obs_min, 1), r(x.mph, 1), x.tp_from_desc, x.tp_to_desc, r(x.tp_mi, 1),
                    r(x.tp_obs_min, 1), r(x.tp_sched_min, 1), int(x.boardings), int(x.max_load)] for x in ctrips.itertuples(index=False)],
-        "prof_cols": ["route", "direction", "pattern", "daytype", "period", "idx", "loc_id", "desc", "pos_km", "n", "cum_sched", "cum_obs", "cum_p25", "cum_p75"],
-        "profile": [[int(x.route), x.direction, int(x.pattern), x.daytype, x.period, int(x.idx), int(x.loc_id), x.stop_desc, r(x.pos_km, 2), int(x.n),
+        "prof_cols": ["route", "direction", "pattern", "daytype", "period", "idx", "loc_id", "desc", "pos_mi", "n", "cum_sched", "cum_obs", "cum_p25", "cum_p75"],
+        "profile": [[int(x.route), x.direction, int(x.pattern), x.daytype, x.period, int(x.idx), int(x.loc_id), x.stop_desc, r(x.pos_mi, 2), int(x.n),
                      r(x.cum_sched_min, 1), r(x.cum_obs_min, 1), r(x.cum_p25_min, 1), r(x.cum_p75_min, 1)] for x in prof.itertuples(index=False)],
     }
-    log(f"corridor: {len(corr['locs'])} locs, {len(corr['segs']):,} segment rows, {len(corr['trips']):,} traversals, {len(corr['profile']):,} profile rows")
+    # per-trip segment times (columnar, for client-side selection travel times)
+    cs = pd.read_parquet(PROC / "corr_segments.parquet")
+    cs = cs[cs.from_loc.isin(locs.loc_id) & cs.to_loc.isin(locs.loc_id)].copy()
+    tix = cs[["trip_uid", "route", "direction", "service_date", "daytype"]].drop_duplicates("trip_uid").reset_index(drop=True)
+    tix["i"] = np.arange(len(tix))
+    cs = cs.merge(tix[["trip_uid", "i"]], on="trip_uid")
+    corr["segtrip_cols"] = ["trip_uid", "route", "direction", "date", "daytype"]
+    corr["segtrips"] = [[x.trip_uid, int(x.route), x.direction, x.service_date.strftime("%Y-%m-%d"), x.daytype] for x in tix.itertuples(index=False)]
+    corr["seg_trip"] = {
+        "t": cs.i.astype(int).tolist(), "f": cs.from_loc.astype(int).tolist(), "to": cs.to_loc.astype(int).tolist(),
+        "s": cs.seg_s.round(0).astype(int).tolist(), "h": cs.hour.astype(int).tolist(),
+        "ld": cs["load"].fillna(0).astype(int).tolist(), "dw": cs.to_dwell_s.fillna(-1).round(0).astype(int).tolist(),
+    }
+    # per-link AVL ping summaries (from njt_corridor_pings.py)
+    lpp = PROC / "corr_link_pings.parquet"
+    if lpp.exists():
+        lp = pd.read_parquet(lpp)
+        corr["linkping_cols"] = ["from_loc", "to_loc", "dir", "daytype", "period", "n", "vehicles", "med_mph", "p25_mph", "p75_mph", "stopped_share"]
+        corr["linkpings"] = [[int(x.from_loc), int(x.to_loc), x.dir, x.daytype, x.period, int(x.n), int(x.vehicles), r(x.med_mph, 1), r(x.p25_mph, 1), r(x.p75_mph, 1), r(x.stopped_share, 3)]
+                             for x in lp.itertuples(index=False)]
+    else:
+        corr["linkpings"] = []
+        log("corr_link_pings.parquet not found; run njt_corridor_pings.py for AVL summaries per link")
+    log(f"corridor: {len(corr['locs'])} locs, {len(corr['segs']):,} segment rows, {len(corr['trips']):,} traversals, {len(corr['profile']):,} profile rows, "
+        f"{len(cs):,} per-trip segment records, {len(corr['linkpings']):,} link ping rows")
 else:
     log("corridor tables not found; run njt_corridor.py first (dashboard corridor tab will be empty)")
 

@@ -30,3 +30,8 @@ Python scripts for traffic data manipulation. Code is committed; data is not.
 - US-9 corridor analysis: `njt_corridor.py` (centreline hardcoded there; run
   before `njt_build_dashboard.py` so the corridor tab has data).
 - Dashboard map basemaps are Esri tile services; OSM tiles block file:// pages.
+- Units: everything user-facing is US (miles, mph, ft). The AVL device reports
+  km/h; convert once in `njt_explore_avl.py` (`speed_mph`), never downstream.
+- Corridor geometry lives in `njt_corridor_geo.py`; `njt_corridor_pings.py`
+  needs `avl_clean.parquet` + corridor tables; `njt_export_selection.py`
+  consumes the dashboard's selection.json.

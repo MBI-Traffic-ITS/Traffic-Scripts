@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>NJ Transit Bus Performance</title>
-<meta name="description" content="On-time performance, schedule adherence, stop performance, load profiles, US-9 corridor travel times and AVL pings for NJ Transit routes, spring 2025.">
+<meta name="description" content="On-time performance, stop performance, load profiles, US-9 corridor travel times with segment selection, and AVL pings for NJ Transit routes, spring 2025. US units.">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/plotly.js-dist-min@2.35.2/plotly.min.js"></script>
@@ -12,189 +12,194 @@
   :root {
     --surface: #fcfcfb; --surface-2: #f3f2ef; --border: #e6e5e1;
     --text: #0b0b0b; --text-2: #52514e; --muted: #8a8985;
-    --s1: #2a78d6; --s2: #eb6834; --s3: #1baf7a; --s4: #eda100; --s5: #e87ba4;
+    --s1: #2a78d6; --s2: #eb6834; --s3: #1baf7a; --s4: #eda100; --s5: #e87ba4; --sel: #6d28d9;
+    --header-h: 46px;
   }
   * { box-sizing: border-box; }
-  html, body { margin: 0; background: var(--surface); color: var(--text);
-    font: 14px/1.45 -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
-  header { padding: 14px 16px 8px; border-bottom: 1px solid var(--border); }
-  header h1 { margin: 0; font-size: 18px; font-weight: 600; }
-  header p { margin: 4px 0 0; color: var(--text-2); font-size: 12.5px; }
-  .filters { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: flex-end;
-    padding: 10px 16px; background: var(--surface-2); border-bottom: 1px solid var(--border); }
-  .filters label { display: flex; flex-direction: column; gap: 3px; font-size: 11.5px; color: var(--text-2); }
-  .filters select, .filters button, .filters input { font: inherit; font-size: 13px; padding: 5px 8px; border: 1px solid var(--border);
-    border-radius: 6px; background: var(--surface); color: var(--text); }
-  .filters button { cursor: pointer; }
-  .filters button:hover { border-color: var(--s1); }
-  .filters .group { display: flex; gap: 8px; align-items: center; font-size: 12.5px; }
-  .filters .group label { flex-direction: row; align-items: center; gap: 4px; color: var(--text); }
-  .tabs { display: flex; gap: 4px; padding: 8px 16px 0; border-bottom: 1px solid var(--border); }
-  .tabs button { font: inherit; font-size: 13.5px; padding: 8px 14px; border: 1px solid transparent; border-bottom: none;
-    background: transparent; color: var(--text-2); cursor: pointer; border-radius: 8px 8px 0 0; }
-  .tabs button.active { background: var(--surface); border-color: var(--border); color: var(--text); font-weight: 600; margin-bottom: -1px; }
+  html, body { margin: 0; height: 100%; background: var(--surface); color: var(--text);
+    font: 13.5px/1.4 -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; overflow: hidden; }
+  header.top { height: var(--header-h); display: flex; align-items: center; gap: 14px; padding: 0 12px; border-bottom: 1px solid var(--border); background: var(--surface-2); }
+  header.top h1 { margin: 0; font-size: 15px; font-weight: 600; white-space: nowrap; }
+  header.top .sub { color: var(--text-2); font-size: 11.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex: 1; text-align: right; }
+  .iconbtn { font: inherit; font-size: 13px; padding: 5px 10px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); cursor: pointer; white-space: nowrap; }
+  .iconbtn:hover, .iconbtn.on { border-color: var(--s1); color: var(--s1); }
+  .tabs { display: flex; gap: 2px; }
+  .tabs button { font: inherit; font-size: 13px; padding: 6px 12px; border: 1px solid transparent; background: transparent; color: var(--text-2); cursor: pointer; border-radius: 6px; }
+  .tabs button.active { background: var(--surface); border-color: var(--border); color: var(--text); font-weight: 600; }
+
+  .layout { display: flex; height: calc(100vh - var(--header-h)); }
+  .drawer { flex: 0 0 0; width: 0; overflow: hidden; transition: flex-basis .25s ease, width .25s ease; background: var(--surface-2); border-right: 1px solid var(--border); }
+  .layout.open .drawer { flex-basis: 20%; width: 20%; }
+  .drawer-inner { width: 100%; height: 100%; overflow-y: auto; padding: 12px; display: flex; flex-direction: column; gap: 10px; min-width: 200px; }
+  .drawer h3 { margin: 4px 0 0; font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
+  .drawer label { display: flex; flex-direction: column; gap: 3px; font-size: 11.5px; color: var(--text-2); }
+  .drawer select, .drawer button { font: inherit; font-size: 13px; padding: 5px 8px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); color: var(--text); width: 100%; }
+  .drawer button { cursor: pointer; text-align: left; }
+  .drawer button:hover { border-color: var(--s1); }
+  .drawer .chk { display: flex; flex-direction: row; align-items: center; gap: 6px; color: var(--text); font-size: 12.5px; }
+  .drawer .chk input { margin: 0; }
+  .tabonly { display: none; flex-direction: column; gap: 10px; }
+  .tabonly.show { display: flex; }
+  .selhint { font-size: 11.5px; color: var(--text-2); }
+
+  .mapcol { flex: 0 0 60%; position: relative; transition: flex-basis .25s ease; min-width: 0; }
+  .layout.open .mapcol { flex-basis: 40%; }
+  .map { position: absolute; inset: 0; display: none; }
+  .map.show { display: block; }
+  .mapover { position: absolute; z-index: 800; background: rgba(252,252,251,.92); border: 1px solid var(--border); border-radius: 6px; font-size: 11px; color: var(--text-2); }
+  .maplegend { left: 10px; bottom: 10px; padding: 6px 8px; max-width: 70%; display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: center; }
+  .maplegend .sw { display: inline-block; width: 12px; height: 12px; border-radius: 3px; margin-right: 4px; vertical-align: -2px; }
+  .maplegend .dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 3px; vertical-align: -1px; }
+  .maplegend .tp { border: 2px solid var(--text-2); background: transparent; }
+  .mapnote { right: 10px; top: 10px; padding: 4px 8px; }
+  .mapbtn { position: absolute; right: 10px; top: 36px; z-index: 800; font: inherit; font-size: 11.5px; padding: 4px 8px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); cursor: pointer; }
+
+  .charts { flex: 1 1 40%; min-width: 0; overflow-y: auto; padding: 10px 12px 24px; background: var(--surface); border-left: 1px solid var(--border); }
   .pane { display: none; } .pane.active { display: block; }
-  .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; padding: 12px 16px; }
-  .kpi { background: var(--surface-2); border-radius: 8px; padding: 10px 12px; }
-  .kpi .v { font-size: 22px; font-weight: 600; letter-spacing: -0.01em; }
-  .kpi .l { font-size: 11.5px; color: var(--text-2); }
-  .grid { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 12px; padding: 0 16px 16px; }
-  .panel { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; min-width: 0; position: relative; }
-  .panel h2 { margin: 0 0 6px; font-size: 13.5px; font-weight: 600; }
-  .panel h2 span { color: var(--muted); font-weight: 400; }
-  .map { height: 560px; border-radius: 6px; }
-  .chart { width: 100%; height: 250px; }
-  .msg { position: absolute; inset: 0; display: none; align-items: center; justify-content: center; color: var(--muted); font-size: 13px; pointer-events: none; }
+  .kpis { display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 8px; margin-bottom: 10px; }
+  .kpi { background: var(--surface-2); border-radius: 8px; padding: 8px 10px; }
+  .kpi .v { font-size: 18px; font-weight: 600; letter-spacing: -0.01em; }
+  .kpi .l { font-size: 11px; color: var(--text-2); }
+  .panel { border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; margin-bottom: 10px; position: relative; }
+  .panel h2 { margin: 0 0 4px; font-size: 13px; font-weight: 600; }
+  .panel h2 span { color: var(--muted); font-weight: 400; font-size: 11.5px; }
+  .chart { width: 100%; height: 240px; }
   .chartwrap { position: relative; }
-  .legend { font-size: 11px; color: var(--text-2); display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; margin-top: 6px; }
-  .legend .sw { display: inline-block; width: 12px; height: 12px; border-radius: 3px; margin-right: 4px; vertical-align: -2px; }
-  .legend .dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 3px; vertical-align: -1px; }
-  .legend .tp { border: 2px solid var(--text-2); background: transparent; }
-  .mapbtn { position: absolute; top: 44px; right: 22px; z-index: 800; font: inherit; font-size: 12px; padding: 4px 8px;
-    border: 1px solid var(--border); border-radius: 6px; background: var(--surface); cursor: pointer; }
-  table { border-collapse: collapse; width: 100%; font-size: 12px; }
-  th, td { padding: 4px 6px; border-bottom: 1px solid var(--border); text-align: right; white-space: nowrap; }
+  .msg { position: absolute; inset: 0; display: none; align-items: center; justify-content: center; color: var(--muted); font-size: 12.5px; pointer-events: none; text-align: center; padding: 20px; }
+  .note { font-size: 12px; color: var(--text-2); margin-bottom: 8px; }
+  table { border-collapse: collapse; width: 100%; font-size: 11.5px; }
+  th, td { padding: 3px 5px; border-bottom: 1px solid var(--border); text-align: right; white-space: nowrap; }
   th { position: sticky; top: 0; background: var(--surface-2); cursor: pointer; color: var(--text-2); font-weight: 600; user-select: none; }
   th.l, td.l { text-align: left; }
-  .tablewrap { max-height: 420px; overflow: auto; border: 1px solid var(--border); border-radius: 6px; }
+  .tablewrap { max-height: 340px; overflow: auto; border: 1px solid var(--border); border-radius: 6px; }
   tr:hover td { background: var(--surface-2); }
-  .full { grid-column: 1 / -1; }
+  .btnrow { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
+  .btnrow button { font: inherit; font-size: 12px; padding: 4px 8px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); cursor: pointer; }
+  .btnrow button:hover { border-color: var(--s1); }
   .empty { padding: 40px; text-align: center; color: var(--muted); }
-  .note { font-size: 12px; color: var(--text-2); padding: 0 16px 8px; }
   .leaflet-popup-content { font-size: 12px; line-height: 1.4; }
   .leaflet-popup-content b { font-weight: 600; }
-  @media (max-width: 1000px) { .grid { grid-template-columns: 1fr; } .map { height: 420px; } }
+  code { font-size: 11px; background: var(--surface-2); padding: 1px 4px; border-radius: 3px; }
+  @media (max-width: 900px) {
+    html, body { overflow: auto; }
+    .layout { flex-direction: column; height: auto; }
+    .drawer, .layout.open .drawer { flex-basis: auto; width: 100%; max-height: 0; overflow: hidden; }
+    .layout.open .drawer { max-height: 60vh; }
+    .mapcol, .layout.open .mapcol { flex-basis: auto; height: 55vh; }
+    .charts { overflow: visible; border-left: none; }
+  }
 </style>
 </head>
 <body>
-<header>
-  <h1>NJ Transit bus performance, US-9 corridor routes</h1>
-  <p id="subtitle">Loading…</p>
+<header class="top">
+  <button id="btnFilters" class="iconbtn">☰ Filters</button>
+  <h1>NJ Transit · US-9 corridor bus performance</h1>
+  <nav class="tabs">
+    <button data-tab="perf" class="active">Performance &amp; ridership</button>
+    <button data-tab="corr">US-9 corridor travel times</button>
+  </nav>
+  <span id="subtitle" class="sub">Loading…</span>
 </header>
 
-<div class="filters">
-  <label>Route <select id="fRoute"></select></label>
-  <label>Direction <select id="fDir"><option value="all">Both</option><option value="Inbound">Inbound / Northbound</option><option value="Outbound">Outbound / Southbound</option></select></label>
-  <label>Day type <select id="fDay"></select></label>
-  <label>Period <select id="fPeriod"></select></label>
-  <label>Basemap <select id="fBase">
-    <option value="gray">Light gray (Esri)</option>
-    <option value="streets">Streets (Esri)</option>
-    <option value="imagery">Imagery (Esri)</option>
-    <option value="none">None</option>
-  </select></label>
-</div>
+<div class="layout" id="layout">
+  <aside class="drawer" id="drawer">
+    <div class="drawer-inner">
+      <h3>Filters</h3>
+      <label>Route <select id="fRoute"></select></label>
+      <label>Direction <select id="fDir"><option value="all">Both</option><option value="Inbound">Inbound / Northbound</option><option value="Outbound">Outbound / Southbound</option></select></label>
+      <label>Day type <select id="fDay"></select></label>
+      <label>Period <select id="fPeriod"></select></label>
+      <label>Basemap <select id="fBase">
+        <option value="gray">Light gray (Esri)</option><option value="streets">Streets (Esri)</option><option value="imagery">Imagery (Esri)</option><option value="none">None</option>
+      </select></label>
 
-<div class="tabs">
-  <button data-tab="perf" class="active">Performance &amp; ridership</button>
-  <button data-tab="corr">US-9 corridor travel times</button>
-</div>
+      <div class="tabonly perf show" id="drawerPerf">
+        <h3>Map</h3>
+        <label>Colour stops by <select id="fColor">
+          <option value="ontime">On-time share (timepoints)</option><option value="med_dev_min">Median deviation (min)</option>
+          <option value="boardings">Boardings</option><option value="alightings">Alightings</option>
+          <option value="med_dwell_s">Median dwell (s)</option><option value="avg_load">Avg load leaving</option>
+        </select></label>
+        <label class="chk"><input type="checkbox" id="lStops" checked> Stops</label>
+        <label class="chk"><input type="checkbox" id="lLines" checked> Route lines</label>
+        <label class="chk"><input type="checkbox" id="lPings"> AVL pings</label>
+        <label class="chk"><input type="checkbox" id="lPingSpeed" checked> pings coloured by speed</label>
+        <h3>Download</h3>
+        <button id="dlStops">Stops CSV (filtered)</button>
+        <button id="dlTrips">Trips CSV (filtered)</button>
+        <button id="dlPings">AVL ping grid CSV</button>
+        <button id="dlLoad">Load profile CSV</button>
+      </div>
 
-<!-- ================= PERFORMANCE TAB ================= -->
-<div id="pane-perf" class="pane active">
-  <div class="filters" style="border-top:none">
-    <label>Colour stops by <select id="fColor">
-      <option value="ontime">On-time share (timepoints)</option>
-      <option value="med_dev_min">Median deviation (min)</option>
-      <option value="boardings">Boardings</option>
-      <option value="alightings">Alightings</option>
-      <option value="med_dwell_s">Median dwell (s)</option>
-      <option value="avg_load">Avg load leaving</option>
-    </select></label>
-    <div class="group">
-      <label><input type="checkbox" id="lStops" checked> Stops</label>
-      <label><input type="checkbox" id="lLines" checked> Route lines</label>
-      <label><input type="checkbox" id="lPings"> AVL pings</label>
-      <label><input type="checkbox" id="lPingSpeed" checked> pings by speed</label>
+      <div class="tabonly corr" id="drawerCorr">
+        <h3>Segments</h3>
+        <label>Colour segments by <select id="fSegColor">
+          <option value="med_mph">Median speed (mph)</option><option value="min_per_mi">Minutes per mile</option>
+          <option value="p90_s">p90 segment time (s)</option><option value="n">Observations</option>
+        </select></label>
+        <label>Traversal length <select id="fMinMi">
+          <option value="2">any (≥ 2 mi)</option><option value="10">≥ 10 mi</option><option value="15" selected>≥ 15 mi (most of corridor)</option><option value="20">≥ 20 mi (near full)</option>
+        </select></label>
+        <label class="chk"><input type="checkbox" id="lCorrStops" checked> Stops</label>
+        <label class="chk"><input type="checkbox" id="lCorrPings"> AVL pings</label>
+        <h3>Selection</h3>
+        <label>Mode <select id="fSelMode"><option value="links">Click segments</option><option value="span">Click two stops (span)</option></select></label>
+        <button id="clearSel">Clear selection</button>
+        <span class="selhint" id="selNote">Nothing selected.</span>
+        <h3>Download</h3>
+        <button id="dlSegs">Segment table CSV</button>
+        <button id="dlCorrTrips">Corridor trips CSV</button>
+        <button id="dlProfile">Timepoint profile CSV</button>
+        <button id="dlSelTimes">Selection: per-trip segment times</button>
+        <button id="dlSelSummary">Selection: per-route summary</button>
+        <button id="dlSelTotals">Selection: trip totals</button>
+        <button id="dlSelPings">Selection: AVL ping summary</button>
+        <button id="dlSelJson">Selection JSON (raw pings via script)</button>
+        <span class="selhint">Raw pings: <code>python scripts/python/njt_export_selection.py selection.json</code></span>
+      </div>
     </div>
-    <div class="group">
-      <button id="dlStops">Download stops CSV</button>
-      <button id="dlTrips">Download trips CSV</button>
-      <button id="dlPings">Download pings CSV</button>
-      <button id="dlLoad">Download load profile CSV</button>
-    </div>
-  </div>
-  <div class="kpis" id="kpis"></div>
-  <div class="grid">
-    <div class="panel">
-      <h2>Map <span id="mapNote"></span></h2>
-      <div id="map" class="map"></div>
-      <button class="mapbtn" id="fitSel">Fit to selection</button>
-      <div class="legend" id="mapLegend"></div>
-    </div>
-    <div class="panel">
-      <h2>Load profile <span id="loadNote"></span></h2>
-      <div class="chartwrap"><div id="cLoad" class="chart"></div><div class="msg" id="cLoadMsg"></div></div>
-      <h2 style="margin-top:10px">On-time / early / late by hour <span>(timepoints)</span></h2>
-      <div id="cOtp" class="chart"></div>
-    </div>
-    <div class="panel">
-      <h2>Daily on-time share <span>(timepoint arrivals, weighted)</span></h2>
-      <div id="cDaily" class="chart"></div>
-    </div>
-    <div class="panel">
-      <h2>Trip travel time <span>(observed vs scheduled, first to last timepoint)</span></h2>
-      <div id="cTT" class="chart"></div>
-    </div>
-    <div class="panel full">
-      <h2>Stop performance <span id="tableNote"></span></h2>
-      <div class="tablewrap"><table id="tStops"><thead></thead><tbody></tbody></table></div>
-    </div>
-  </div>
-</div>
+  </aside>
 
-<!-- ================= CORRIDOR TAB ================= -->
-<div id="pane-corr" class="pane">
-  <div class="filters" style="border-top:none">
-    <label>Colour segments by <select id="fSegColor">
-      <option value="med_kmh">Median speed (km/h)</option>
-      <option value="min_per_km">Minutes per km</option>
-      <option value="p90_s">p90 segment time (s)</option>
-      <option value="n">Observations</option>
-    </select></label>
-    <label>Traversal length <select id="fMinKm">
-      <option value="3">any (≥ 3 km)</option>
-      <option value="15">≥ 15 km</option>
-      <option value="25" selected>≥ 25 km (most of corridor)</option>
-      <option value="32">≥ 32 km (near full)</option>
-    </select></label>
-    <div class="group">
-      <label><input type="checkbox" id="lCorrStops" checked> Stops</label>
-      <label><input type="checkbox" id="lCorrPings"> AVL pings</label>
+  <section class="mapcol" id="mapcol">
+    <div id="map" class="map show"></div>
+    <div id="map2" class="map"></div>
+    <div class="mapover mapnote" id="mapNote"></div>
+    <button class="mapbtn" id="fitSel">Fit to selection</button>
+    <div class="mapover maplegend" id="mapLegend"></div>
+  </section>
+
+  <section class="charts" id="charts">
+    <div id="pane-perf" class="pane active">
+      <div class="kpis" id="kpis"></div>
+      <div class="panel"><h2>Load profile <span id="loadNote"></span></h2>
+        <div class="chartwrap"><div id="cLoad" class="chart"></div><div class="msg" id="cLoadMsg"></div></div></div>
+      <div class="panel"><h2>On-time / early / late by hour <span>(timepoints)</span></h2><div id="cOtp" class="chart"></div></div>
+      <div class="panel"><h2>Daily on-time share <span>(timepoint arrivals, weighted)</span></h2><div id="cDaily" class="chart" style="height:200px"></div></div>
+      <div class="panel"><h2>Trip travel time <span>(observed vs scheduled, first to last timepoint)</span></h2><div id="cTT" class="chart" style="height:200px"></div></div>
+      <div class="panel"><h2>Stop performance <span id="tableNote"></span></h2>
+        <div class="tablewrap"><table id="tStops"><thead></thead><tbody></tbody></table></div></div>
     </div>
-    <div class="group">
-      <button id="dlSegs">Download segments CSV</button>
-      <button id="dlCorrTrips">Download corridor trips CSV</button>
-      <button id="dlProfile">Download profile CSV</button>
+
+    <div id="pane-corr" class="pane">
+      <div class="note" id="corrNote"></div>
+      <div class="kpis" id="kpis2"></div>
+      <div class="panel" id="selPanel">
+        <h2>Selected segments <span id="selTitle"></span></h2>
+        <div class="kpis" id="kpis3"></div>
+        <h2>Travel time by route <span>(trips covering the whole selection; bar = median, whisker = p25–p75)</span></h2><div id="cSelRoute" class="chart" style="height:200px"></div>
+        <h2>Travel time by entry hour <span>(median, IQR band)</span></h2><div id="cSelHour" class="chart" style="height:200px"></div>
+        <h2>Per route and link <span id="selTableNote"></span></h2>
+        <div class="tablewrap" style="max-height:260px"><table id="tSel"><thead></thead><tbody></tbody></table></div>
+      </div>
+      <div class="panel"><h2>Corridor travel time by entry hour <span>(median, IQR; dashed = scheduled between corridor timepoints)</span></h2><div id="cCorrTT" class="chart"></div></div>
+      <div class="panel"><h2>Cumulative time along corridor timepoints <span id="profNote"></span></h2>
+        <div class="chartwrap"><div id="cProf" class="chart"></div><div class="msg" id="cProfMsg"></div></div></div>
+      <div class="panel"><h2>Slowest segments <span>(median minutes per mile, n ≥ 20, ≥ 0.2 mi)</span></h2><div id="cSlow" class="chart" style="height:320px"></div></div>
+      <div class="panel"><h2>Corridor travel time distribution <span>(observed, first to last corridor stop)</span></h2><div id="cCorrHist" class="chart" style="height:220px"></div></div>
+      <div class="panel"><h2>Segment table <span id="segTableNote"></span></h2>
+        <div class="tablewrap"><table id="tSegs"><thead></thead><tbody></tbody></table></div></div>
     </div>
-  </div>
-  <div class="note" id="corrNote"></div>
-  <div class="kpis" id="kpis2"></div>
-  <div class="grid">
-    <div class="panel">
-      <h2>Stop-to-stop segments <span id="map2Note"></span></h2>
-      <div id="map2" class="map"></div>
-      <div class="legend" id="map2Legend"></div>
-    </div>
-    <div class="panel">
-      <h2>Corridor travel time by entry hour <span>(median, IQR; dashed = scheduled between corridor timepoints)</span></h2>
-      <div id="cCorrTT" class="chart"></div>
-      <h2 style="margin-top:10px">Cumulative time along corridor timepoints <span id="profNote"></span></h2>
-      <div class="chartwrap"><div id="cProf" class="chart"></div><div class="msg" id="cProfMsg"></div></div>
-    </div>
-    <div class="panel">
-      <h2>Slowest segments <span>(median minutes per km, n ≥ 20, ≥ 0.3 km)</span></h2>
-      <div id="cSlow" class="chart" style="height:320px"></div>
-    </div>
-    <div class="panel">
-      <h2>Corridor travel time distribution <span>(observed, first to last corridor stop)</span></h2>
-      <div id="cCorrHist" class="chart" style="height:320px"></div>
-    </div>
-    <div class="panel full">
-      <h2>Segment table <span id="segTableNote"></span></h2>
-      <div class="tablewrap"><table id="tSegs"><thead></thead><tbody></tbody></table></div>
-    </div>
-  </div>
+  </section>
 </div>
 
 <script>
@@ -205,7 +210,7 @@ const DATA = /*__DATA__*/null;
 
   const css = getComputedStyle(document.documentElement);
   const C = { s1: css.getPropertyValue('--s1').trim(), s2: css.getPropertyValue('--s2').trim(), s3: css.getPropertyValue('--s3').trim(),
-              s4: css.getPropertyValue('--s4').trim(), s5: css.getPropertyValue('--s5').trim(),
+              s4: css.getPropertyValue('--s4').trim(), s5: css.getPropertyValue('--s5').trim(), sel: css.getPropertyValue('--sel').trim(),
               text: css.getPropertyValue('--text').trim(), text2: css.getPropertyValue('--text-2').trim(),
               grid: css.getPropertyValue('--border').trim(), surface: css.getPropertyValue('--surface').trim() };
   const PERIOD_COLORS = { early: C.s1, am: C.s2, mid: C.s3, pm: C.s4, eve: C.s5 };
@@ -218,12 +223,9 @@ const DATA = /*__DATA__*/null;
                 min: v => v == null ? '–' : v.toFixed(1) + ' min' };
   const $ = id => document.getElementById(id);
   const CORR_BBOX = CR.bbox ? [[CR.bbox[0][0] - 0.01, CR.bbox[0][1] - 0.02], [CR.bbox[1][0] + 0.01, CR.bbox[1][1] + 0.02]] : [[40.08, -74.36], [40.46, -74.18]];
+  $('subtitle').textContent = `${M.date_min} to ${M.date_max} · on-time ${M.early_min}/+${M.late_min} min · ${M.avl_pings.toLocaleString()} AVL pings, ${M.avl_vehicles} vehicles · US units · built ${M.generated}`;
 
-  document.getElementById('subtitle').textContent =
-    `${M.date_min} to ${M.date_max} · on-time window ${M.early_min} to +${M.late_min} min · ${M.avl_pings.toLocaleString()} AVL pings from ${M.avl_vehicles} vehicles · built ${M.generated}`;
-
-  // ================= colour classes =================
-  // Bad -> good (RdYlGn): traffic-engineering convention for speed / on-time.
+  // ================= colour classes (bad -> good, traffic convention) =================
   const GOOD5 = ['#d73027', '#fc8d59', '#fee08b', '#91cf60', '#1a9850'];
   const BAD5 = [...GOOD5].reverse();
   const SEQ5 = ['#cde2fb', '#86b6ef', '#3987e5', '#1c5cab', '#0d366b'];
@@ -235,19 +237,20 @@ const DATA = /*__DATA__*/null;
     alightings:  { colors: SEQ5, quant: true, f: fmt.n, name: 'Alightings' },
     med_dwell_s: { colors: SEQ5, quant: true, f: v => v.toFixed(0) + ' s', name: 'Median dwell' },
     avg_load:    { colors: SEQ5, quant: true, f: v => v.toFixed(0), name: 'Avg load leaving' },
-    med_kmh:     { colors: GOOD5, breaks: [15, 25, 35, 50], f: v => v.toFixed(0) + ' km/h', name: 'Median speed' },
-    ping_kmh:    { colors: GOOD5, breaks: [15, 30, 45, 60], f: v => v.toFixed(0) + ' km/h', name: 'Ping speed' },
-    min_per_km:  { colors: BAD5, breaks: [1, 1.5, 2.5, 4], f: v => v.toFixed(1) + ' min/km', name: 'Minutes per km' },
+    med_mph:     { colors: GOOD5, breaks: [10, 15, 22, 30], f: v => v.toFixed(0) + ' mph', name: 'Median speed' },
+    ping_mph:    { colors: GOOD5, breaks: [10, 20, 30, 40], f: v => v.toFixed(0) + ' mph', name: 'Ping speed' },
+    min_per_mi:  { colors: BAD5, breaks: [1.5, 2.5, 4, 6], f: v => v.toFixed(1) + ' min/mi', name: 'Minutes per mile' },
     p90_s:       { colors: BAD5, quant: true, f: v => v.toFixed(0) + ' s', name: 'p90 segment time' },
     n:           { colors: SEQ5, quant: true, f: fmt.n, name: 'Observations' },
   };
   function quantile(arr, q) { if (!arr.length) return null; const a = [...arr].sort((x, y) => x - y); return a[Math.min(a.length - 1, Math.floor(q * (a.length - 1)))]; }
+  function median(a) { return quantile(a, 0.5); }
   function makeScale(key, values) {
     const s = SCALES[key]; let breaks = s.breaks;
     if (s.quant) { const v = values.filter(x => x != null); breaks = [0.2, 0.4, 0.6, 0.8].map(q => quantile(v, q) ?? 0); }
     const color = v => { if (v == null) return '#bdbcb7'; let i = 0; while (i < breaks.length && v >= breaks[i]) i++; return s.colors[i]; };
     const labels = s.labels || s.colors.map((_, i) => i === 0 ? `< ${s.f(breaks[0])}` : i === breaks.length ? `≥ ${s.f(breaks[i - 1])}` : `${s.f(breaks[i - 1])} – ${s.f(breaks[i])}`);
-    return { color, legend: `<span>${s.name}:</span>` + s.colors.map((c, i) => `<span><i class="sw" style="background:${c}"></i>${labels[i]}</span>`).join('') + `<span><i class="sw" style="background:#bdbcb7"></i>no data</span>` };
+    return { color, legend: `<span><b>${s.name}</b></span>` + s.colors.map((c, i) => `<span><i class="sw" style="background:${c}"></i>${labels[i]}</span>`).join('') };
   }
 
   // ================= filters =================
@@ -257,9 +260,33 @@ const DATA = /*__DATA__*/null;
   fDay.innerHTML = DATA.daytypes.map(d => `<option value="${d[0]}">${d[1]}</option>`).join('');
   fPeriod.innerHTML = DATA.periods.map(p => `<option value="${p[0]}">${p[1]}</option>`).join('');
   const state = () => ({ route: fRoute.value, dir: fDir.value, day: fDay.value, period: fPeriod.value, color: fColor.value,
-                         segcolor: $('fSegColor').value, minkm: +$('fMinKm').value });
+                         segcolor: $('fSegColor').value, minmi: +$('fMinMi').value });
   const periodHours = { all: [0, 24], early: [0, 6], am: [6, 9], mid: [9, 15], pm: [15, 19], eve: [19, 24] };
   const selText = el => el.options[el.selectedIndex].text;
+
+  // ================= layout: drawer + tabs =================
+  let activeTab = 'perf', drawerOpen = false;
+  function setDrawer(open) {
+    drawerOpen = open; $('layout').classList.toggle('open', open); $('btnFilters').classList.toggle('on', open);
+    setTimeout(() => { map.invalidateSize(); map2.invalidateSize(); resizeCharts(); }, 280);
+    writeHash();
+  }
+  $('btnFilters').onclick = () => setDrawer(!drawerOpen);
+  $('mapcol').addEventListener('transitionend', () => { map.invalidateSize(); map2.invalidateSize(); });
+  function resizeCharts() { ['cLoad', 'cOtp', 'cDaily', 'cTT', 'cCorrTT', 'cProf', 'cSlow', 'cCorrHist', 'cSelRoute', 'cSelHour'].forEach(id => { const el = $(id); if (el && el.offsetParent) { try { Plotly.Plots.resize(el); } catch (e) {} } }); }
+  function setTab(t) {
+    activeTab = t;
+    document.querySelectorAll('.tabs button').forEach(b => b.classList.toggle('active', b.dataset.tab === t));
+    document.querySelectorAll('.pane').forEach(p => p.classList.toggle('active', p.id === 'pane-' + t));
+    $('map').classList.toggle('show', t === 'perf'); $('map2').classList.toggle('show', t === 'corr');
+    $('drawerPerf').classList.toggle('show', t === 'perf'); $('drawerCorr').classList.toggle('show', t === 'corr');
+    $('fitSel').style.display = t === 'perf' ? '' : 'none';
+    $('charts').scrollTop = 0;
+    setTimeout(() => { const m = t === 'perf' ? map : map2; m.invalidateSize(); if (!m._fitted) { m.fitBounds(CORR_BBOX); m._fitted = true; } resizeCharts(); updateMapOverlays(); }, 30);
+    writeHash();
+  }
+  document.querySelectorAll('.tabs button').forEach(b => b.onclick = () => setTab(b.dataset.tab));
+  window.addEventListener('resize', () => { map.invalidateSize(); map2.invalidateSize(); resizeCharts(); });
 
   // ================= maps =================
   const ESRI = 'https://server.arcgisonline.com/ArcGIS/rest/services/';
@@ -270,7 +297,7 @@ const DATA = /*__DATA__*/null;
     none: L.layerGroup(),
   });
   function mkMap(id) {
-    const m = L.map(id, { preferCanvas: true }); m.fitBounds(CORR_BBOX);
+    const m = L.map(id, { preferCanvas: true, zoomControl: true });
     m._bases = mkBase(); m._base = null;
     m.setBase = key => { if (m._base) m.removeLayer(m._base); m._base = m._bases[key] || m._bases.gray; m._base.addTo(m); if (m._base.bringToBack) m._base.bringToBack(); };
     m.setBase($('fBase').value);
@@ -279,22 +306,18 @@ const DATA = /*__DATA__*/null;
   const map = mkMap('map'), map2 = mkMap('map2');
   const gLines = L.layerGroup().addTo(map), gStops = L.layerGroup().addTo(map), gPings = L.layerGroup();
   const gSegs = L.layerGroup().addTo(map2), gCStops = L.layerGroup().addTo(map2), gCPings = L.layerGroup();
-  let selBounds = null;
+  let selBounds = null, legendHtml = { perf: '', corr: '' }, noteText = { perf: '', corr: '' };
   $('fitSel').onclick = () => { if (selBounds) map.fitBounds(selBounds.pad(0.05)); };
+  function updateMapOverlays() { $('mapLegend').innerHTML = legendHtml[activeTab]; $('mapNote').textContent = noteText[activeTab]; }
 
   function pingLayer(s, group, mapObj, on) {
     group.clearLayers();
     if (!on) { if (mapObj.hasLayer(group)) mapObj.removeLayer(group); return ''; }
     const key = s.day === 'weekend' ? 'weekend' : (s.period === 'all' ? 'all' : s.period);
-    const ki = PK[key];
-    const cells = DATA.pings.filter(p => p[ki]);
-    const sc = makeScale('ping_kmh', []);
-    cells.forEach(p => {
-      const [n, veh, spd, stopped] = p[ki];
+    const ki = PK[key], cells = DATA.pings.filter(p => p[ki]), sc = makeScale('ping_mph', []);
+    cells.forEach(p => { const [n, veh, spd, stopped] = p[ki];
       L.circleMarker([p[0], p[1]], { radius: 2.4, stroke: false, fillColor: sc.color(spd), fillOpacity: 0.7 })
-        .bindTooltip(`${n.toLocaleString()} pings · ${veh} vehicles · median moving speed ${spd == null ? '–' : spd + ' km/h'} · stopped ${fmt.pct(stopped)}`)
-        .addTo(group);
-    });
+        .bindTooltip(`${n.toLocaleString()} pings · ${veh} vehicles · median moving speed ${spd == null ? '–' : spd + ' mph'} · stopped ${fmt.pct(stopped)}`).addTo(group); });
     if (!mapObj.hasLayer(group)) group.addTo(mapObj);
     group.eachLayer(l => l.bringToBack && l.bringToBack());
     return ` · pings: ${key === 'all' ? 'all days' : key === 'weekend' ? 'weekend' : 'weekday ' + key} (${cells.length.toLocaleString()} cells)`;
@@ -309,47 +332,43 @@ const DATA = /*__DATA__*/null;
     return DATA.trips.filter(x => (s.route === 'all' || x[TC.route] === +s.route) && (s.dir === 'all' || x[TC.direction] === s.dir)
       && (s.day === 'all' || x[TC.daytype] === s.day) && (s.period === 'all' || x[TC.period] === s.period));
   }
-
   function drawMap(s, stops) {
     gLines.clearLayers(); gStops.clearLayers();
     if ($('lLines').checked) {
       DATA.patterns.filter(p => (s.route === 'all' || p.r === +s.route) && (s.dir === 'all' || p.d === s.dir)).forEach(p => {
         L.polyline(p.pts.filter(q => q[0] != null && q[1] != null), { color: p.d === 'Inbound' ? C.s1 : C.s2, weight: 2, opacity: 0.4 }).addTo(gLines)
-          .bindTooltip(`Route ${p.r} ${p.d}, pattern ${p.p} (${p.trips} trips)`, { sticky: true });
-      });
+          .bindTooltip(`Route ${p.r} ${p.d}, pattern ${p.p} (${p.trips} trips)`, { sticky: true }); });
     }
-    const metric = s.color, mi = SC[metric];
-    const sc = makeScale(metric, stops.map(x => x[mi]));
+    const metric = s.color, mi = SC[metric], sc = makeScale(metric, stops.map(x => x[mi]));
     if ($('lStops').checked) {
       const maxOn = Math.max(1, ...stops.map(x => x[SC.boardings] / x[SC.trips]));
       stops.forEach(x => {
-        const perTrip = x[SC.boardings] / x[SC.trips];
-        const rad = 3 + 9 * Math.sqrt(perTrip / maxOn);
-        const isTp = x[SC.n_tp] > 0;
-        const m = L.circleMarker([x[SC.lat], x[SC.lon]], { radius: rad, color: isTp ? C.text2 : C.surface, weight: isTp ? 2 : 1, fillColor: sc.color(x[mi]), fillOpacity: 0.9 });
-        m.bindPopup(`<b>${x[SC.stop_desc]}</b><br>Route ${x[SC.route]} ${x[SC.direction]} · stop ${x[SC.stop_id]} · seq ${x[SC.seq]}${isTp ? ' · timepoint' : ''}<br>
-          Trips ${fmt.n(x[SC.trips])} · served ${fmt.pct(x[SC.served_share])}<br>
-          Boardings ${fmt.n(x[SC.boardings])} (${fmt.f1(perTrip)}/trip) · Alightings ${fmt.n(x[SC.alightings])}<br>
-          Dwell median ${fmt.i(x[SC.med_dwell_s])} s · p90 ${fmt.i(x[SC.p90_dwell_s])} s<br>
-          Load leaving avg ${fmt.f1(x[SC.avg_load])} · p90 ${fmt.i(x[SC.p90_load])}<br>
-          ${isTp ? `On-time ${fmt.pct(x[SC.ontime])} · early ${fmt.pct(x[SC.early])} · late ${fmt.pct(x[SC.late])} · median dev ${fmt.f1(x[SC.med_dev_min])} min (n=${x[SC.n_tp]})` : 'Not a timepoint'}`);
-        m.addTo(gStops);
+        const perTrip = x[SC.boardings] / x[SC.trips], rad = 3 + 9 * Math.sqrt(perTrip / maxOn), isTp = x[SC.n_tp] > 0;
+        L.circleMarker([x[SC.lat], x[SC.lon]], { radius: rad, color: isTp ? C.text2 : C.surface, weight: isTp ? 2 : 1, fillColor: sc.color(x[mi]), fillOpacity: 0.9 })
+          .bindPopup(`<b>${x[SC.stop_desc]}</b><br>Route ${x[SC.route]} ${x[SC.direction]} · stop ${x[SC.stop_id]} · seq ${x[SC.seq]}${isTp ? ' · timepoint' : ''}<br>
+            Trips ${fmt.n(x[SC.trips])} · served ${fmt.pct(x[SC.served_share])}<br>
+            Boardings ${fmt.n(x[SC.boardings])} (${fmt.f1(perTrip)}/trip) · Alightings ${fmt.n(x[SC.alightings])}<br>
+            Dwell median ${fmt.i(x[SC.med_dwell_s])} s · p90 ${fmt.i(x[SC.p90_dwell_s])} s<br>
+            Load leaving avg ${fmt.f1(x[SC.avg_load])} · p90 ${fmt.i(x[SC.p90_load])}<br>
+            ${isTp ? `On-time ${fmt.pct(x[SC.ontime])} · early ${fmt.pct(x[SC.early])} · late ${fmt.pct(x[SC.late])} · median dev ${fmt.f1(x[SC.med_dev_min])} min (n=${x[SC.n_tp]})` : 'Not a timepoint'}`)
+          .addTo(gStops);
       });
     }
     const pingNote = pingLayer(s, gPings, map, $('lPings').checked);
-    $('mapLegend').innerHTML = sc.legend + `<span style="margin-left:8px">size = boardings per trip</span><span><i class="dot tp"></i>timepoint</span>
-      <span><i class="dot" style="background:${C.s1}"></i>Inbound <i class="dot" style="background:${C.s2}"></i>Outbound lines</span>
-      ${$('lPings').checked ? `<span>pings: ${makeScale('ping_kmh', []).legend.replace(/^<span>[^<]*<\/span>/, '')}</span>` : ''}`;
-    $('mapNote').textContent = `${stops.length} stops${pingNote}`;
+    legendHtml.perf = sc.legend + `<span>size = boardings/trip</span><span><i class="dot tp"></i>timepoint</span><span><i class="dot" style="background:${C.s1}"></i>Inbound <i class="dot" style="background:${C.s2}"></i>Outbound</span>` +
+      ($('lPings').checked ? makeScale('ping_mph', []).legend : '');
+    noteText.perf = `${stops.length} stops${pingNote}`;
     selBounds = stops.length ? L.latLngBounds(stops.map(x => [x[SC.lat], x[SC.lon]])) : null;
+    updateMapOverlays();
   }
 
-  const base = { paper_bgcolor: C.surface, plot_bgcolor: C.surface, font: { color: C.text2, size: 11 },
-    margin: { l: 48, r: 10, t: 6, b: 36 }, legend: { orientation: 'h', y: 1.12, x: 0, font: { size: 10.5 } },
+  const base = { paper_bgcolor: C.surface, plot_bgcolor: C.surface, font: { color: C.text2, size: 10.5 },
+    margin: { l: 44, r: 8, t: 6, b: 34 }, legend: { orientation: 'h', y: 1.14, x: 0, font: { size: 10 } },
     xaxis: { gridcolor: C.grid, zeroline: false }, yaxis: { gridcolor: C.grid, zeroline: false }, hovermode: 'x unified' };
   const cfg = { displaylogo: false, responsive: true, modeBarButtonsToRemove: ['lasso2d', 'select2d'] };
   const deep = o => JSON.parse(JSON.stringify(o));
   function showMsg(id, text) { const m = $(id); m.textContent = text || ''; m.style.display = text ? 'flex' : 'none'; }
+  function kpiHtml(list) { return list.map(([l, v]) => `<div class="kpi"><div class="v">${v}</div><div class="l">${l}</div></div>`).join(''); }
 
   let currentLoad = null;
   function drawLoad(s) {
@@ -357,13 +376,11 @@ const DATA = /*__DATA__*/null;
     const fail = text => { Plotly.react(el, [], deep(base), cfg); showMsg('cLoadMsg', text); $('loadNote').textContent = ''; currentLoad = null; };
     if (s.route === 'all') return fail('Select a single route to see its load profile.');
     const dir = s.dir === 'all' ? 'Inbound' : s.dir;
-    let cands = DATA.load.filter(l => l.r === +s.route && l.d === dir && l.dt === s.day && l.pk === s.period);
-    let fallback = '';
+    let cands = DATA.load.filter(l => l.r === +s.route && l.d === dir && l.dt === s.day && l.pk === s.period), fallback = '';
     if (!cands.length) { cands = DATA.load.filter(l => l.r === +s.route && l.d === dir && l.dt === 'all' && l.pk === 'all'); fallback = ' (no pattern with 20+ trips for this period; showing all days / all day)'; }
     if (!cands.length) return fail('No pattern with 20+ trips for this selection.');
     showMsg('cLoadMsg', '');
-    const L_ = cands.reduce((a, b) => a.trips >= b.trips ? a : b);
-    currentLoad = L_;
+    const L_ = cands.reduce((a, b) => a.trips >= b.trips ? a : b); currentLoad = L_;
     const x = L_.rows.map(r => r[0]), names = L_.rows.map(r => r[1]);
     const traces = [
       { type: 'bar', x, y: L_.rows.map(r => r[2]), name: 'Avg boardings', marker: { color: C.s1 }, text: names, hovertemplate: '%{text}<br>on %{y:.1f}<extra></extra>' },
@@ -371,47 +388,36 @@ const DATA = /*__DATA__*/null;
       { type: 'scatter', mode: 'lines', x, y: L_.rows.map(r => r[5]), name: 'p90 load', line: { color: C.s1, width: 1, dash: 'dot' }, hovertemplate: 'p90 %{y:.0f}<extra></extra>' },
       { type: 'scatter', mode: 'lines', x, y: L_.rows.map(r => r[4]), name: 'Mean load after stop', line: { color: C.text, width: 2 }, hovertemplate: 'load %{y:.1f}<extra></extra>' },
     ];
-    const lay = deep(base); lay.barmode = 'relative'; lay.xaxis.title = { text: 'Stop sequence', font: { size: 10.5 } }; lay.yaxis.title = { text: 'Passengers', font: { size: 10.5 } };
+    const lay = deep(base); lay.barmode = 'relative'; lay.xaxis.title = { text: 'Stop sequence', font: { size: 10 } }; lay.yaxis.title = { text: 'Passengers', font: { size: 10 } };
     lay.shapes = [{ type: 'line', x0: x[0], x1: x[x.length - 1], y0: M.seats, y1: M.seats, line: { color: C.text2, width: 1, dash: 'dash' } }];
     lay.annotations = [{ x: x[0], y: M.seats, text: `seats ${M.seats}`, showarrow: false, xanchor: 'left', yanchor: 'bottom', font: { size: 10, color: C.text2 } }];
     Plotly.react(el, traces, lay, cfg);
     $('loadNote').textContent = `route ${L_.r} ${L_.d}, pattern ${L_.p}, ${L_.trips} trips (${s.dir === 'all' ? 'showing Inbound; ' : ''}${selText(fDay)}, ${selText(fPeriod)})${fallback}`;
   }
-
   function drawOtp(s) {
     const rows = DATA.otp_hour.filter(x => (s.route === 'all' || x[0] === +s.route) && (s.dir === 'all' || x[1] === s.dir) && x[2] === s.day);
-    const agg = {};
-    rows.forEach(x => { const h = x[3]; agg[h] = agg[h] || { n: 0, on: 0, e: 0, l: 0 }; agg[h].n += x[4]; agg[h].on += x[5] * x[4]; agg[h].e += x[6] * x[4]; agg[h].l += x[7] * x[4]; });
+    const agg = {}; rows.forEach(x => { const h = x[3]; agg[h] = agg[h] || { n: 0, on: 0, e: 0, l: 0 }; agg[h].n += x[4]; agg[h].on += x[5] * x[4]; agg[h].e += x[6] * x[4]; agg[h].l += x[7] * x[4]; });
     const hs = Object.keys(agg).map(Number).sort((a, b) => a - b).filter(h => agg[h].n >= 10);
     const tr = (k, name, col) => ({ type: 'bar', x: hs, y: hs.map(h => agg[h][k] / agg[h].n), name, marker: { color: col }, customdata: hs.map(h => agg[h].n), hovertemplate: name + ' %{y:.0%} (n=%{customdata})<extra></extra>' });
-    const lay = deep(base); lay.barmode = 'stack'; lay.yaxis.tickformat = '.0%'; lay.yaxis.range = [0, 1]; lay.xaxis.title = { text: 'Hour of day (timepoint arrival)', font: { size: 10.5 } }; lay.xaxis.dtick = 3;
+    const lay = deep(base); lay.barmode = 'stack'; lay.yaxis.tickformat = '.0%'; lay.yaxis.range = [0, 1]; lay.xaxis.title = { text: 'Hour of day (timepoint arrival)', font: { size: 10 } }; lay.xaxis.dtick = 3;
     const [h0, h1] = periodHours[s.period];
     if (s.period !== 'all') lay.shapes = [{ type: 'rect', x0: h0 - 0.5, x1: h1 - 0.5, y0: 0, y1: 1, fillcolor: C.text2, opacity: 0.08, line: { width: 0 } }];
     Plotly.react($('cOtp'), [tr('e', 'Early', GOOD5[3]), tr('on', 'On time', GOOD5[4]), tr('l', 'Late', GOOD5[0])], lay, cfg);
   }
-
   function drawDaily(s) {
     const rows = DATA.daily.filter(x => (s.route === 'all' || x[1] === +s.route) && (s.dir === 'all' || x[2] === s.dir));
-    const agg = {};
-    rows.forEach(x => { const d = x[0]; agg[d] = agg[d] || { n: 0, on: 0, trips: 0, b: 0 }; agg[d].n += x[5]; agg[d].on += (x[6] || 0) * x[5]; agg[d].trips += x[3]; agg[d].b += x[4]; });
+    const agg = {}; rows.forEach(x => { const d = x[0]; agg[d] = agg[d] || { n: 0, on: 0 }; agg[d].n += x[5]; agg[d].on += (x[6] || 0) * x[5]; });
     const ds = Object.keys(agg).sort().filter(d => s.day === 'all' || (s.day === 'weekend') === ([0, 6].includes(new Date(d + 'T12:00:00').getDay())));
-    const traces = [{ type: 'scatter', mode: 'lines+markers', x: ds, y: ds.map(d => agg[d].n ? agg[d].on / agg[d].n : null), name: 'On-time share', line: { color: C.s1, width: 2 }, marker: { size: 5 }, customdata: ds.map(d => agg[d].n), hovertemplate: '%{y:.0%} (n=%{customdata})<extra></extra>' }];
     const lay = deep(base); lay.yaxis.tickformat = '.0%'; lay.yaxis.range = [0, 1]; lay.xaxis.tickformat = '%b %d';
-    Plotly.react($('cDaily'), traces, lay, cfg);
+    Plotly.react($('cDaily'), [{ type: 'scatter', mode: 'lines+markers', x: ds, y: ds.map(d => agg[d].n ? agg[d].on / agg[d].n : null), name: 'On-time share', line: { color: C.s1, width: 2 }, marker: { size: 4 }, customdata: ds.map(d => agg[d].n), hovertemplate: '%{y:.0%} (n=%{customdata})<extra></extra>' }], lay, cfg);
   }
-
   function drawTT(trips) {
     const obs = trips.map(t => t[TC.obs_tt_min]).filter(v => v != null), sch = trips.map(t => t[TC.sched_tt_min]).filter(v => v != null);
-    const traces = [
+    const lay = deep(base); lay.barmode = 'overlay'; lay.xaxis.title = { text: 'Minutes', font: { size: 10 } }; lay.yaxis.title = { text: 'Trips', font: { size: 10 } }; lay.hovermode = 'closest';
+    Plotly.react($('cTT'), [
       { type: 'histogram', x: sch, name: 'Scheduled', marker: { color: C.s2 }, opacity: 0.6, xbins: { size: 5 }, hovertemplate: '%{x} min: %{y} trips<extra>Scheduled</extra>' },
-      { type: 'histogram', x: obs, name: 'Observed', marker: { color: C.s1 }, opacity: 0.7, xbins: { size: 5 }, hovertemplate: '%{x} min: %{y} trips<extra>Observed</extra>' },
-    ];
-    const lay = deep(base); lay.barmode = 'overlay'; lay.xaxis.title = { text: 'Minutes', font: { size: 10.5 } }; lay.yaxis.title = { text: 'Trips', font: { size: 10.5 } }; lay.hovermode = 'closest';
-    Plotly.react($('cTT'), traces, lay, cfg);
+      { type: 'histogram', x: obs, name: 'Observed', marker: { color: C.s1 }, opacity: 0.7, xbins: { size: 5 }, hovertemplate: '%{x} min: %{y} trips<extra>Observed</extra>' }], lay, cfg);
   }
-
-  function median(a) { return quantile(a, 0.5); }
-  function kpiHtml(list) { return list.map(([l, v]) => `<div class="kpi"><div class="v">${v}</div><div class="l">${l}</div></div>`).join(''); }
   function drawKpis(s, trips, stops) {
     const obs = trips.map(t => t[TC.obs_tt_min]).filter(v => v != null), sch = trips.map(t => t[TC.sched_tt_min]).filter(v => v != null);
     const dest = trips.map(t => t[TC.dest_dev_min]).filter(v => v != null), orig = trips.map(t => t[TC.origin_dev_min]).filter(v => v != null);
@@ -425,8 +431,6 @@ const DATA = /*__DATA__*/null;
       ['Median scheduled', sch.length ? fmt.i(median(sch)) + ' min' : '–'], ['Max load (median trip)', trips.length ? fmt.i(median(trips.map(t => t[TC.max_load]))) : '–'],
     ]);
   }
-
-  // generic sortable table
   function makeTable(tableId, noteId, cols, colIndex, rows, sortState, limit, noteText) {
     const table = $(tableId), thead = table.querySelector('thead');
     thead.innerHTML = '<tr>' + cols.map(c => `<th class="${c[2] === 'l' ? 'l' : ''}" data-k="${c[0]}">${c[1]}${sortState.key === c[0] ? (sortState.dir < 0 ? ' ▼' : ' ▲') : ''}</th>`).join('') + '</tr>';
@@ -450,208 +454,273 @@ const DATA = /*__DATA__*/null;
   const CT = CR.trip_cols ? Object.fromEntries(CR.trip_cols.map((c, i) => [c, i])) : {};
   const PR = CR.prof_cols ? Object.fromEntries(CR.prof_cols.map((c, i) => [c, i])) : {};
   const corrDir = s => s.dir === 'all' ? null : (s.dir === 'Inbound' ? 'Northbound' : 'Southbound');
-  function filteredSegs(s) {
-    const rt = s.route === 'all' ? 0 : +s.route, d = corrDir(s);
-    return (CR.segs || []).filter(x => x[SG.route] === rt && x[SG.daytype] === s.day && x[SG.period] === s.period && (!d || x[SG.dir] === d));
+  function filteredSegs(s) { const rt = s.route === 'all' ? 0 : +s.route, d = corrDir(s);
+    return (CR.segs || []).filter(x => x[SG.route] === rt && x[SG.daytype] === s.day && x[SG.period] === s.period && (!d || x[SG.dir] === d)); }
+  function filteredCorrTrips(s) { const d = corrDir(s);
+    return (CR.trips || []).filter(x => (s.route === 'all' || x[CT.route] === +s.route) && (!d || x[CT.dir] === d) && (s.day === 'all' || x[CT.daytype] === s.day) && (s.period === 'all' || x[CT.period] === s.period) && x[CT.mi] >= s.minmi); }
+
+  // ---- selection state (BusExplorer-style)
+  const ST = CR.seg_trip || null, STI = CR.segtrips || [];
+  const STC = CR.segtrip_cols ? Object.fromEntries(CR.segtrip_cols.map((c, i) => [c, i])) : {};
+  const LPC = CR.linkping_cols ? Object.fromEntries(CR.linkping_cols.map((c, i) => [c, i])) : {};
+  let selLinks = new Set(), span = { a: null, b: null };
+  const linkKey = (f, t) => f + '-' + t;
+  const linkDir = (f, t) => CL[t][4] > CL[f][4] ? 'Northbound' : 'Southbound';
+  function havMi(a, b) { const R = 3958.8, dLat = (b[2] - a[2]) * Math.PI / 180, dLon = (b[3] - a[3]) * Math.PI / 180;
+    const x = Math.sin(dLat / 2) ** 2 + Math.cos(a[2] * Math.PI / 180) * Math.cos(b[2] * Math.PI / 180) * Math.sin(dLon / 2) ** 2; return 2 * R * Math.asin(Math.sqrt(x)); }
+  function toggleLink(f, t) { const k = linkKey(f, t); if (selLinks.has(k)) selLinks.delete(k); else selLinks.add(k); span = { a: null, b: null }; refreshSelection(); }
+  function pickSpanStop(id) {
+    if (span.a == null || span.b != null) span = { a: id, b: null }; else if (id !== span.a) span.b = id;
+    selLinks = new Set();
+    if (span.a != null && span.b != null) {
+      const pa = CL[span.a][4], pb = CL[span.b][4], d = pb > pa ? 'Northbound' : 'Southbound', lo = Math.min(pa, pb) - 0.03, hi = Math.max(pa, pb) + 0.03;
+      filteredSegs(state()).forEach(x => { const f = x[SG.from_loc], t = x[SG.to_loc]; if (x[SG.dir] === d && CL[f][4] >= lo && CL[f][4] <= hi && CL[t][4] >= lo && CL[t][4] <= hi) selLinks.add(linkKey(f, t)); });
+    }
+    refreshSelection();
   }
-  function filteredCorrTrips(s) {
-    const d = corrDir(s);
-    return (CR.trips || []).filter(x => (s.route === 'all' || x[CT.route] === +s.route) && (!d || x[CT.dir] === d)
-      && (s.day === 'all' || x[CT.daytype] === s.day) && (s.period === 'all' || x[CT.period] === s.period) && x[CT.km] >= s.minkm);
-  }
+  $('clearSel').onclick = () => { selLinks = new Set(); span = { a: null, b: null }; refreshSelection(); };
+  $('fSelMode').addEventListener('change', () => { selLinks = new Set(); span = { a: null, b: null }; refreshSelection(); });
 
   function drawCorrMap(s, segs) {
     gSegs.clearLayers(); gCStops.clearLayers();
-    const metric = s.segcolor, mi = SG[metric];
-    const sc = makeScale(metric, segs.map(x => x[mi]));
-    const nmax = Math.max(1, ...segs.map(x => x[SG.n]));
-    // draw both directions with a slight offset so they don't overlap exactly
+    const metric = s.segcolor, mi = SG[metric], sc = makeScale(metric, segs.map(x => x[mi]));
+    const nmax = Math.max(1, ...segs.map(x => x[SG.n])), mode = $('fSelMode').value;
     segs.forEach(x => {
       const a = CL[x[SG.from_loc]], b = CL[x[SG.to_loc]]; if (!a || !b) return;
-      const off = (x[SG.dir] === 'Northbound' ? 1 : -1) * 0.00035;
-      const dx = b[3] - a[3], dy = b[2] - a[2], len = Math.hypot(dx, dy) || 1;
-      const ox = -dy / len * off, oy = dx / len * off;
-      L.polyline([[a[2] + oy, a[3] + ox], [b[2] + oy, b[3] + ox]], { color: sc.color(x[mi]), weight: 2.5 + 5 * Math.sqrt(x[SG.n] / nmax), opacity: 0.9 })
-        .bindTooltip(`<b>${a[1]} → ${b[1]}</b><br>${x[SG.dir]} · ${x[SG.km].toFixed(2)} km · n=${x[SG.n]} (${x[SG.trips]} trips)<br>
-          median ${x[SG.med_s]} s (p25 ${x[SG.p25_s]}, p75 ${x[SG.p75_s]}, p90 ${x[SG.p90_s]}) · ${x[SG.med_kmh]} km/h · ${x[SG.min_per_km]} min/km<br>
-          median dwell at arrival stop ${x[SG.med_to_dwell_s] == null ? '–' : x[SG.med_to_dwell_s] + ' s'}`, { sticky: true })
-        .addTo(gSegs);
+      const selected = selLinks.has(linkKey(x[SG.from_loc], x[SG.to_loc]));
+      const off = (x[SG.dir] === 'Northbound' ? 1 : -1) * 0.00035, dx = b[3] - a[3], dy = b[2] - a[2], len = Math.hypot(dx, dy) || 1, ox = -dy / len * off, oy = dx / len * off;
+      const w = 2.5 + 5 * Math.sqrt(x[SG.n] / nmax);
+      const pl = L.polyline([[a[2] + oy, a[3] + ox], [b[2] + oy, b[3] + ox]], selected ? { color: C.sel, weight: w + 4, opacity: 1 } : { color: sc.color(x[mi]), weight: w, opacity: 0.9 })
+        .bindTooltip(`<b>${a[1]} → ${b[1]}</b>${selected ? ' · <b>selected</b>' : ''}<br>${x[SG.dir]} · ${x[SG.mi].toFixed(2)} mi · n=${x[SG.n]} (${x[SG.trips]} trips)<br>
+          median ${x[SG.med_s]} s (p25 ${x[SG.p25_s]}, p75 ${x[SG.p75_s]}, p90 ${x[SG.p90_s]}) · ${x[SG.med_mph]} mph · ${x[SG.min_per_mi]} min/mi<br>
+          median dwell at arrival stop ${x[SG.med_to_dwell_s] == null ? '–' : x[SG.med_to_dwell_s] + ' s'}<br>
+          <i>${mode === 'links' ? 'click to ' + (selected ? 'remove from' : 'add to') + ' selection' : 'span mode: click two stops'}</i>`, { sticky: true })
+        .on('click', () => { if ($('fSelMode').value === 'links') toggleLink(x[SG.from_loc], x[SG.to_loc]); });
+      pl.addTo(gSegs); if (selected) pl.bringToFront();
     });
-    if ($('lCorrStops').checked) {
-      (CR.locs || []).forEach(l => {
-        L.circleMarker([l[2], l[3]], { radius: l[5] ? 4 : 2.5, color: l[5] ? C.text2 : C.surface, weight: l[5] ? 2 : 1, fillColor: '#ffffff', fillOpacity: 1 })
-          .bindTooltip(`${l[1]} · ${l[4].toFixed(1)} km from Lakewood${l[5] ? ' · timepoint' : ''}`).addTo(gCStops);
-      });
+    if ($('lCorrStops').checked || mode === 'span') {
+      (CR.locs || []).forEach(l => { const isEnd = span.a === l[0] || span.b === l[0];
+        L.circleMarker([l[2], l[3]], { radius: isEnd ? 7 : (l[5] ? 4 : 2.5), color: isEnd ? C.sel : (l[5] ? C.text2 : C.surface), weight: isEnd ? 3 : (l[5] ? 2 : 1), fillColor: '#ffffff', fillOpacity: 1 })
+          .bindTooltip(`${l[1]} · mile ${l[4].toFixed(1)} from Lakewood${l[5] ? ' · timepoint' : ''}${mode === 'span' ? '<br><i>click to set span ' + (span.a == null || span.b != null ? 'start' : 'end') + '</i>' : ''}`)
+          .on('click', () => { if ($('fSelMode').value === 'span') pickSpanStop(l[0]); }).addTo(gCStops); });
     }
     const pingNote = pingLayer(s, gCPings, map2, $('lCorrPings').checked);
-    $('map2Legend').innerHTML = sc.legend + `<span style="margin-left:8px">width = observations · northbound drawn right of centreline, southbound left</span><span><i class="dot tp"></i>timepoint</span>`;
-    $('map2Note').textContent = `${segs.length} segments${pingNote}`;
+    legendHtml.corr = sc.legend + `<span>width = observations · NB right of centreline, SB left</span><span><i class="dot tp"></i>timepoint</span><span><i class="sw" style="background:${C.sel}"></i>selected</span>` + ($('lCorrPings').checked ? makeScale('ping_mph', []).legend : '');
+    noteText.corr = `${segs.length} segments${pingNote}`;
+    updateMapOverlays();
   }
-
   function drawCorrKpis(s, trips, segs) {
-    const by = d => trips.filter(t => !d || t[CT.dir] === d);
-    const obs = d => by(d).map(t => t[CT.obs_min]).filter(v => v != null);
-    const kmh = d => by(d).map(t => t[CT.kmh]).filter(v => v != null);
+    const by = d => trips.filter(t => !d || t[CT.dir] === d), obs = d => by(d).map(t => t[CT.obs_min]).filter(v => v != null), mph = d => by(d).map(t => t[CT.mph]).filter(v => v != null);
     const ratio = by().map(t => t[CT.tp_obs_min] != null && t[CT.tp_sched_min] > 0 ? t[CT.tp_obs_min] / t[CT.tp_sched_min] : null).filter(v => v != null);
     const segMed = segs.length ? segs.reduce((a, x) => a + x[SG.med_s] * x[SG.n], 0) / segs.reduce((a, x) => a + x[SG.n], 0) : null;
     $('kpis2').innerHTML = kpiHtml([
-      ['Corridor traversals', fmt.n(trips.length)],
-      ['Median km covered', trips.length ? fmt.f1(median(trips.map(t => t[CT.km]))) + ' km' : '–'],
-      ['Northbound median time', obs('Northbound').length ? fmt.min(median(obs('Northbound'))) : '–'],
-      ['Southbound median time', obs('Southbound').length ? fmt.min(median(obs('Southbound'))) : '–'],
-      ['Northbound median speed', kmh('Northbound').length ? fmt.f1(median(kmh('Northbound'))) + ' km/h' : '–'],
-      ['Southbound median speed', kmh('Southbound').length ? fmt.f1(median(kmh('Southbound'))) + ' km/h' : '–'],
-      ['Observed / scheduled (timepoints)', ratio.length ? fmt.f2(median(ratio)) : '–'],
-      ['p90 traversal time', obs().length ? fmt.min(quantile(obs(), 0.9)) : '–'],
-      ['Stop-to-stop segments', fmt.n(segs.length)],
-      ['Mean segment time (weighted)', segMed != null ? fmt.i(segMed) + ' s' : '–'],
+      ['Corridor traversals', fmt.n(trips.length)], ['Median miles covered', trips.length ? fmt.f1(median(trips.map(t => t[CT.mi]))) + ' mi' : '–'],
+      ['NB median time', obs('Northbound').length ? fmt.min(median(obs('Northbound'))) : '–'], ['SB median time', obs('Southbound').length ? fmt.min(median(obs('Southbound'))) : '–'],
+      ['NB median speed', mph('Northbound').length ? fmt.f1(median(mph('Northbound'))) + ' mph' : '–'], ['SB median speed', mph('Southbound').length ? fmt.f1(median(mph('Southbound'))) + ' mph' : '–'],
+      ['Observed / scheduled', ratio.length ? fmt.f2(median(ratio)) : '–'], ['p90 traversal time', obs().length ? fmt.min(quantile(obs(), 0.9)) : '–'],
+      ['Segments shown', fmt.n(segs.length)], ['Mean segment time', segMed != null ? fmt.i(segMed) + ' s' : '–'],
     ]);
   }
-
   function drawCorrTT(s, trips) {
     const traces = [];
     [['Northbound', C.s1], ['Southbound', C.s2]].forEach(([d, col]) => {
-      const t = trips.filter(x => x[CT.dir] === d && x[CT.start_hour] != null);
-      const byH = {};
+      const t = trips.filter(x => x[CT.dir] === d && x[CT.start_hour] != null), byH = {};
       t.forEach(x => { (byH[x[CT.start_hour]] = byH[x[CT.start_hour]] || []).push(x); });
-      const hs = Object.keys(byH).map(Number).sort((a, b) => a - b).filter(h => byH[h].length >= 5);
-      if (!hs.length) return;
+      const hs = Object.keys(byH).map(Number).sort((a, b) => a - b).filter(h => byH[h].length >= 5); if (!hs.length) return;
       const q = (h, p, k) => quantile(byH[h].map(x => x[k]).filter(v => v != null), p);
-      const p25 = hs.map(h => q(h, .25, CT.obs_min)), p75 = hs.map(h => q(h, .75, CT.obs_min)), med = hs.map(h => q(h, .5, CT.obs_min));
-      const sch = hs.map(h => q(h, .5, CT.tp_sched_min)), tpo = hs.map(h => q(h, .5, CT.tp_obs_min));
+      const p25 = hs.map(h => q(h, .25, CT.obs_min)), p75 = hs.map(h => q(h, .75, CT.obs_min)), med = hs.map(h => q(h, .5, CT.obs_min)), sch = hs.map(h => q(h, .5, CT.tp_sched_min));
       traces.push({ type: 'scatter', x: [...hs, ...hs.slice().reverse()], y: [...p75, ...p25.slice().reverse()], fill: 'toself', fillcolor: col + '2e', line: { width: 0 }, hoverinfo: 'skip', showlegend: false });
-      traces.push({ type: 'scatter', mode: 'lines+markers', x: hs, y: med, name: `${d} observed`, line: { color: col, width: 2 }, marker: { size: 5 }, customdata: hs.map(h => byH[h].length), hovertemplate: '%{y:.0f} min (n=%{customdata})<extra>' + d + '</extra>' });
-      traces.push({ type: 'scatter', mode: 'lines', x: hs, y: sch, name: `${d} scheduled (timepoints)`, line: { color: col, width: 1.5, dash: 'dash' }, hovertemplate: 'sched %{y:.0f} min<extra>' + d + '</extra>' });
-      traces.push({ type: 'scatter', mode: 'lines', x: hs, y: tpo, name: `${d} observed (same timepoints)`, line: { color: col, width: 1 }, opacity: 0.6, hovertemplate: 'tp obs %{y:.0f} min<extra>' + d + '</extra>' });
+      traces.push({ type: 'scatter', mode: 'lines+markers', x: hs, y: med, name: `${d} observed`, line: { color: col, width: 2 }, marker: { size: 4 }, customdata: hs.map(h => byH[h].length), hovertemplate: '%{y:.0f} min (n=%{customdata})<extra>' + d + '</extra>' });
+      traces.push({ type: 'scatter', mode: 'lines', x: hs, y: sch, name: `${d} scheduled`, line: { color: col, width: 1.5, dash: 'dash' }, hovertemplate: 'sched %{y:.0f} min<extra>' + d + '</extra>' });
     });
-    const lay = deep(base); lay.xaxis.title = { text: 'Hour of corridor entry', font: { size: 10.5 } }; lay.yaxis.title = { text: 'Minutes', font: { size: 10.5 } }; lay.xaxis.dtick = 3; lay.xaxis.range = [-0.5, 23.5];
-    lay.margin.t = 34; lay.legend.y = 1.3; lay.legend.font.size = 9.5;
+    const lay = deep(base); lay.xaxis.title = { text: 'Hour of corridor entry', font: { size: 10 } }; lay.yaxis.title = { text: 'Minutes', font: { size: 10 } }; lay.xaxis.dtick = 3; lay.xaxis.range = [-0.5, 23.5]; lay.margin.t = 26; lay.legend.y = 1.22;
     Plotly.react($('cCorrTT'), traces, lay, cfg);
   }
-
   let currentProf = [];
   function drawCorrProfile(s) {
-    const el = $('cProf');
-    const rt = s.route === 'all' ? (DATA.routes[0] ? DATA.routes[0].r : 139) : +s.route;
-    const dir = s.dir === 'all' ? 'Inbound' : s.dir;
+    const el = $('cProf'), rt = s.route === 'all' ? (DATA.routes[0] ? DATA.routes[0].r : 139) : +s.route, dir = s.dir === 'all' ? 'Inbound' : s.dir;
     const rows = (CR.profile || []).filter(x => x[PR.route] === rt && x[PR.direction] === dir && x[PR.daytype] === s.day);
     if (!rows.length) { Plotly.react(el, [], deep(base), cfg); showMsg('cProfMsg', 'No timepoint chain with enough observations for this selection.'); $('profNote').textContent = ''; currentProf = []; return; }
     showMsg('cProfMsg', '');
-    const byP = {}; rows.forEach(x => { (byP[x[PR.period]] = byP[x[PR.period]] || []).push(x); });
-    Object.values(byP).forEach(a => a.sort((p, q) => p[PR.idx] - q[PR.idx]));
-    const all = byP.all || [];
-    const traces = [];
-    if (all.length) traces.push({ type: 'scatter', mode: 'lines+markers', x: all.map(x => x[PR.pos_km]), y: all.map(x => x[PR.cum_sched]), name: 'Scheduled', line: { color: C.text2, width: 1.5, dash: 'dash' }, marker: { size: 4 }, text: all.map(x => x[PR.desc]), hovertemplate: '%{text}<br>sched %{y:.1f} min<extra></extra>' });
-    const show = s.period === 'all' ? ['early', 'am', 'mid', 'pm', 'eve'] : [s.period, 'all'];
-    show.forEach(pk => {
+    const byP = {}; rows.forEach(x => { (byP[x[PR.period]] = byP[x[PR.period]] || []).push(x); }); Object.values(byP).forEach(a => a.sort((p, q) => p[PR.idx] - q[PR.idx]));
+    const all = byP.all || [], traces = [];
+    if (all.length) traces.push({ type: 'scatter', mode: 'lines+markers', x: all.map(x => x[PR.pos_mi]), y: all.map(x => x[PR.cum_sched]), name: 'Scheduled', line: { color: C.text2, width: 1.5, dash: 'dash' }, marker: { size: 4 }, text: all.map(x => x[PR.desc]), hovertemplate: '%{text}<br>sched %{y:.1f} min<extra></extra>' });
+    (s.period === 'all' ? ['early', 'am', 'mid', 'pm', 'eve'] : [s.period, 'all']).forEach(pk => {
       const a = byP[pk]; if (!a || a.length < 2) return;
-      const col = pk === 'all' ? C.text : PERIOD_COLORS[pk];
-      const name = pk === 'all' ? 'Observed, all day' : DATA.periods.find(p => p[0] === pk)[1];
-      if (pk !== 'all') traces.push({ type: 'scatter', x: [...a.map(x => x[PR.pos_km]), ...a.map(x => x[PR.pos_km]).reverse()], y: [...a.map(x => x[PR.cum_p75]), ...a.map(x => x[PR.cum_p25]).reverse()], fill: 'toself', fillcolor: col + '22', line: { width: 0 }, hoverinfo: 'skip', showlegend: false });
-      traces.push({ type: 'scatter', mode: 'lines+markers', x: a.map(x => x[PR.pos_km]), y: a.map(x => x[PR.cum_obs]), name, line: { color: col, width: pk === 'all' ? 2.2 : 1.8 }, marker: { size: 4 }, text: a.map(x => `${x[PR.desc]} (n=${x[PR.n]})`), hovertemplate: '%{text}<br>%{y:.1f} min<extra>' + name + '</extra>' });
+      const col = pk === 'all' ? C.text : PERIOD_COLORS[pk], name = pk === 'all' ? 'Observed, all day' : DATA.periods.find(p => p[0] === pk)[1];
+      if (pk !== 'all') traces.push({ type: 'scatter', x: [...a.map(x => x[PR.pos_mi]), ...a.map(x => x[PR.pos_mi]).reverse()], y: [...a.map(x => x[PR.cum_p75]), ...a.map(x => x[PR.cum_p25]).reverse()], fill: 'toself', fillcolor: col + '22', line: { width: 0 }, hoverinfo: 'skip', showlegend: false });
+      traces.push({ type: 'scatter', mode: 'lines+markers', x: a.map(x => x[PR.pos_mi]), y: a.map(x => x[PR.cum_obs]), name, line: { color: col, width: pk === 'all' ? 2.2 : 1.8 }, marker: { size: 4 }, text: a.map(x => `${x[PR.desc]} (n=${x[PR.n]})`), hovertemplate: '%{text}<br>%{y:.1f} min<extra>' + name + '</extra>' });
     });
-    const lay = deep(base); lay.xaxis.title = { text: 'km along US-9 from Lakewood', font: { size: 10.5 } }; lay.yaxis.title = { text: 'Cumulative minutes', font: { size: 10.5 } }; lay.hovermode = 'closest';
-    lay.legend.y = 1.18;
-    Plotly.react(el, traces, lay, cfg);
-    currentProf = rows;
-    $('profNote').textContent = `route ${rt} ${dir}, pattern ${rows[0][PR.pattern]} (${s.dir === 'all' ? 'showing Inbound; ' : ''}${s.route === 'all' ? 'showing route ' + rt + '; ' : ''}${selText(fDay)}; sum of segment medians, band = p25-p75)`;
+    const lay = deep(base); lay.xaxis.title = { text: 'Miles along US-9 from Lakewood', font: { size: 10 } }; lay.yaxis.title = { text: 'Cumulative minutes', font: { size: 10 } }; lay.hovermode = 'closest'; lay.margin.t = 26; lay.legend.y = 1.22;
+    Plotly.react(el, traces, lay, cfg); currentProf = rows;
+    $('profNote').textContent = `route ${rt} ${dir}, pattern ${rows[0][PR.pattern]} (${s.dir === 'all' ? 'showing Inbound; ' : ''}${s.route === 'all' ? 'showing route ' + rt + '; ' : ''}${selText(fDay)}; sum of segment medians, band = p25–p75)`;
   }
-
   function drawCorrSlow(segs) {
-    const rows = segs.filter(x => x[SG.n] >= 20 && x[SG.km] >= 0.3).sort((a, b) => b[SG.min_per_km] - a[SG.min_per_km]).slice(0, 15).reverse();
-    const short = s => s.replace(/PARK\/RIDE/g, 'P&R').replace(/ TERMINAL/g, ' TERM').slice(0, 17);
-    const lab = rows.map(x => `${x[SG.dir][0]}B · ${short(CL[x[SG.from_loc]][1])} → ${short(CL[x[SG.to_loc]][1])}`);
-    const sc = makeScale('min_per_km', []);
-    const traces = [{ type: 'bar', orientation: 'h', y: lab, x: rows.map(x => x[SG.min_per_km]), marker: { color: rows.map(x => sc.color(x[SG.min_per_km])) },
-      customdata: rows.map(x => [x[SG.n], x[SG.km], x[SG.med_s], x[SG.med_kmh]]), hovertemplate: '%{x:.2f} min/km · %{customdata[1]:.2f} km · median %{customdata[2]} s · %{customdata[3]} km/h · n=%{customdata[0]}<extra></extra>' }];
-    const lay = deep(base); lay.margin.l = 290; lay.xaxis.title = { text: 'Minutes per km', font: { size: 10.5 } }; lay.hovermode = 'closest'; lay.yaxis.tickfont = { size: 9.5 }; lay.yaxis.automargin = true;
-    Plotly.react($('cSlow'), traces, lay, cfg);
+    const rows = segs.filter(x => x[SG.n] >= 20 && x[SG.mi] >= 0.2).sort((a, b) => b[SG.min_per_mi] - a[SG.min_per_mi]).slice(0, 15).reverse();
+    const short = s => s.replace(/PARK\/RIDE/g, 'P&R').replace(/ TERMINAL/g, ' TERM').slice(0, 16);
+    const lab = rows.map(x => `${x[SG.dir][0]}B · ${short(CL[x[SG.from_loc]][1])} → ${short(CL[x[SG.to_loc]][1])}`), sc = makeScale('min_per_mi', []);
+    const lay = deep(base); lay.margin.l = 240; lay.xaxis.title = { text: 'Minutes per mile', font: { size: 10 } }; lay.hovermode = 'closest'; lay.yaxis.tickfont = { size: 9 }; lay.yaxis.automargin = true;
+    Plotly.react($('cSlow'), [{ type: 'bar', orientation: 'h', y: lab, x: rows.map(x => x[SG.min_per_mi]), marker: { color: rows.map(x => sc.color(x[SG.min_per_mi])) },
+      customdata: rows.map(x => [x[SG.n], x[SG.mi], x[SG.med_s], x[SG.med_mph]]), hovertemplate: '%{x:.2f} min/mi · %{customdata[1]:.2f} mi · median %{customdata[2]} s · %{customdata[3]} mph · n=%{customdata[0]}<extra></extra>' }], lay, cfg);
   }
-
   function drawCorrHist(trips) {
-    const traces = [['Northbound', C.s1], ['Southbound', C.s2]].map(([d, col]) => ({ type: 'histogram', x: trips.filter(t => t[CT.dir] === d).map(t => t[CT.obs_min]), name: d, marker: { color: col }, opacity: 0.65, xbins: { size: 2 }, hovertemplate: '%{x} min: %{y} trips<extra>' + d + '</extra>' }));
-    const lay = deep(base); lay.barmode = 'overlay'; lay.xaxis.title = { text: 'Minutes', font: { size: 10.5 } }; lay.yaxis.title = { text: 'Traversals', font: { size: 10.5 } }; lay.hovermode = 'closest';
-    Plotly.react($('cCorrHist'), traces, lay, cfg);
+    const lay = deep(base); lay.barmode = 'overlay'; lay.xaxis.title = { text: 'Minutes', font: { size: 10 } }; lay.yaxis.title = { text: 'Traversals', font: { size: 10 } }; lay.hovermode = 'closest';
+    Plotly.react($('cCorrHist'), [['Northbound', C.s1], ['Southbound', C.s2]].map(([d, col]) => ({ type: 'histogram', x: trips.filter(t => t[CT.dir] === d).map(t => t[CT.obs_min]), name: d, marker: { color: col }, opacity: 0.65, xbins: { size: 2 }, hovertemplate: '%{x} min: %{y} trips<extra>' + d + '</extra>' })), lay, cfg);
   }
-
-  const SEGCOLS = [['from_desc', 'From', 'l'], ['to_desc', 'To', 'l'], ['dir', 'Dir', 'l'], ['km', 'km', 'f2'], ['n', 'Obs'], ['trips', 'Trips'], ['med_s', 'Median s'], ['p25_s', 'p25 s'], ['p75_s', 'p75 s'], ['p90_s', 'p90 s'],
-    ['med_kmh', 'km/h', 'f1'], ['min_per_km', 'min/km', 'f2'], ['med_to_dwell_s', 'Dwell at arrival s']];
-  const segSort = { key: 'min_per_km', dir: -1 };
+  const SEGCOLS = [['from_desc', 'From', 'l'], ['to_desc', 'To', 'l'], ['dir', 'Dir', 'l'], ['mi', 'mi', 'f2'], ['n', 'Obs'], ['trips', 'Trips'], ['med_s', 'Median s'], ['p25_s', 'p25 s'], ['p75_s', 'p75 s'], ['p90_s', 'p90 s'],
+    ['med_mph', 'mph', 'f1'], ['min_per_mi', 'min/mi', 'f2'], ['med_to_dwell_s', 'Dwell at arrival s']];
+  const segSort = { key: 'min_per_mi', dir: -1 };
   let segTableRows = [];
-  const SEG_TABLE_COLS = [...(CR.seg_cols || []), 'from_desc', 'to_desc', 'from_pos', 'to_pos'];
+  const SEG_TABLE_COLS = [...(CR.seg_cols || []), 'from_desc', 'to_desc', 'from_pos_mi', 'to_pos_mi'];
   const SGT = Object.fromEntries(SEG_TABLE_COLS.map((c, i) => [c, i]));
-  function segRowsForTable(segs) { return segs.map(x => [...x, CL[x[SG.from_loc]] ? CL[x[SG.from_loc]][1] : '', CL[x[SG.to_loc]] ? CL[x[SG.to_loc]][1] : '', CL[x[SG.from_loc]] ? CL[x[SG.from_loc]][4] : null, CL[x[SG.to_loc]] ? CL[x[SG.to_loc]][4] : null]); }
+  const segRowsForTable = segs => segs.map(x => [...x, CL[x[SG.from_loc]] ? CL[x[SG.from_loc]][1] : '', CL[x[SG.to_loc]] ? CL[x[SG.to_loc]][1] : '', CL[x[SG.from_loc]] ? CL[x[SG.from_loc]][4] : null, CL[x[SG.to_loc]] ? CL[x[SG.to_loc]][4] : null]);
+
+  // ---- selection computation
+  function selectionInfo() {
+    const mode = $('fSelMode').value;
+    if (mode === 'span' && span.a != null && span.b != null) { const pa = CL[span.a][4], pb = CL[span.b][4];
+      return { mode, dir: pb > pa ? 'Northbound' : 'Southbound', lo: Math.min(pa, pb) - 0.03, hi: Math.max(pa, pb) + 0.03, mi: Math.abs(pb - pa), label: `${CL[span.a][1]} → ${CL[span.b][1]}` }; }
+    if (selLinks.size) { const links = [...selLinks].map(k => k.split('-').map(Number));
+      return { mode: 'links', links, mi: links.reduce((a, [f, t]) => a + havMi(CL[f], CL[t]), 0), label: `${links.length} link${links.length > 1 ? 's' : ''}` }; }
+    return null;
+  }
+  function computeSelection(s, info) {
+    if (!ST || !info) return null;
+    const rt = s.route === 'all' ? null : +s.route, [h0, h1] = periodHours[s.period], d = corrDir(s), per = new Map();
+    for (let k = 0; k < ST.t.length; k++) {
+      const f = ST.f[k], t = ST.to[k], key = f + '-' + t;
+      if (info.mode === 'links') { if (!selLinks.has(key)) continue; }
+      else if (linkDir(f, t) !== info.dir || CL[f][4] < info.lo || CL[f][4] > info.hi || CL[t][4] < info.lo || CL[t][4] > info.hi) continue;
+      if (d && linkDir(f, t) !== d) continue;
+      const trip = STI[ST.t[k]];
+      if (rt != null && trip[STC.route] !== rt) continue;
+      if (s.day !== 'all' && trip[STC.daytype] !== s.day) continue;
+      const h = ST.h[k]; if (s.period !== 'all' && (h < h0 || h >= h1)) continue;
+      let p = per.get(ST.t[k]);
+      if (!p) { p = { i: ST.t[k], sum: 0, n: 0, links: [], lo: Infinity, hi: -Infinity, hour: h, mi: 0 }; per.set(ST.t[k], p); }
+      p.sum += ST.s[k]; p.n++; p.links.push([f, t, ST.s[k], h, ST.ld[k], ST.dw[k]]); p.hour = Math.min(p.hour, h);
+      p.lo = Math.min(p.lo, CL[f][4], CL[t][4]); p.hi = Math.max(p.hi, CL[f][4], CL[t][4]); p.mi += havMi(CL[f], CL[t]);
+    }
+    const full = [...per.values()].filter(p => info.mode === 'links' ? p.n >= selLinks.size : (p.hi - p.lo) >= 0.9 * info.mi);
+    return { per, full };
+  }
+  const SELCOLS = [['route', 'Route', 'l'], ['from_desc', 'From', 'l'], ['to_desc', 'To', 'l'], ['dir', 'Dir', 'l'], ['mi', 'mi', 'f2'], ['n', 'n'], ['mean_s', 'Mean s'], ['median_s', 'Median s'],
+    ['p25_s', 'p25 s'], ['p75_s', 'p75 s'], ['p90_s', 'p90 s'], ['min_s', 'Min s'], ['max_s', 'Max s'], ['med_mph', 'mph', 'f1']];
+  const SELC = Object.fromEntries(SELCOLS.map((c, i) => [c[0], i]));
+  const selSort = { key: 'route', dir: 1 };
+  let selTableRows = [], selResult = null, selInfo = null;
+  function stats(arr) { const a = [...arr].sort((x, y) => x - y), q = p => a[Math.min(a.length - 1, Math.floor(p * (a.length - 1)))];
+    return { n: a.length, mean: a.reduce((x, y) => x + y, 0) / a.length, med: q(.5), p25: q(.25), p75: q(.75), p90: q(.9), min: a[0], max: a[a.length - 1] }; }
+  function drawSelection(s) {
+    selInfo = selectionInfo(); selResult = computeSelection(s, selInfo);
+    if (!selInfo || !selResult) {
+      $('selTitle').textContent = 'none. Click segments on the map to add them, or use span mode and click two stops.'; $('selNote').textContent = 'Nothing selected.';
+      ['cSelRoute', 'cSelHour'].forEach(id => Plotly.react($(id), [], deep(base), cfg)); $('kpis3').innerHTML = ''; selTableRows = [];
+      makeTable('tSel', 'selTableNote', SELCOLS, SELC, [], selSort, 500, 'rows'); return;
+    }
+    const { per, full } = selResult;
+    const dirs = selInfo.mode === 'span' ? selInfo.dir : [...new Set([...selLinks].map(k => linkDir(...k.split('-').map(Number))))].join(' + ');
+    $('selTitle').textContent = `${selInfo.label} · ${selInfo.mi.toFixed(2)} mi · ${dirs} · ${s.route === 'all' ? 'all routes' : 'route ' + s.route}, ${selText(fDay)}, ${selText(fPeriod)}`;
+    $('selNote').textContent = selInfo.mode === 'span' ? `span ${selInfo.label} (${selLinks.size} links)` : `${selLinks.size} link${selLinks.size > 1 ? 's' : ''} selected`;
+    const tot = full.map(p => p.sum), mph = full.map(p => p.mi / (p.sum / 3600)), st = tot.length ? stats(tot) : null;
+    const lp = (CR.linkpings || []).filter(x => selLinks.has(linkKey(x[LPC.from_loc], x[LPC.to_loc])) && x[LPC.daytype] === s.day && x[LPC.period] === s.period);
+    const pn = lp.reduce((a, x) => a + x[LPC.n], 0), pspd = pn ? lp.reduce((a, x) => a + (x[LPC.med_mph] || 0) * x[LPC.n], 0) / pn : null;
+    $('kpis3').innerHTML = kpiHtml([
+      ['Links', fmt.n(selLinks.size)], ['Length', selInfo.mi.toFixed(2) + ' mi'], ['Trips touching', fmt.n(per.size)], ['Trips covering all', fmt.n(full.length)],
+      ['Median time', st ? fmt.min(st.med / 60) : '–'], ['Mean', st ? fmt.min(st.mean / 60) : '–'], ['p25 – p75', st ? `${(st.p25 / 60).toFixed(1)} – ${(st.p75 / 60).toFixed(1)} min` : '–'], ['p90', st ? fmt.min(st.p90 / 60) : '–'],
+      ['Median speed', mph.length ? fmt.f1(median(mph)) + ' mph' : '–'], ['AVL pings on links', pn ? fmt.n(pn) : '–'], ['AVL median moving speed', pspd != null ? fmt.f1(pspd) + ' mph' : '–'],
+    ]);
+    const byR = {}; full.forEach(p => { const r = STI[p.i][STC.route]; (byR[r] = byR[r] || []).push(p.sum / 60); });
+    const rs = Object.keys(byR).map(Number).sort((a, b) => byR[b].length - byR[a].length), rst = rs.map(r => stats(byR[r]));
+    const layR = deep(base); layR.yaxis.title = { text: 'Minutes', font: { size: 10 } }; layR.xaxis.type = 'category'; layR.hovermode = 'closest';
+    Plotly.react($('cSelRoute'), [{ type: 'bar', x: rs.map(r => 'Route ' + r), y: rst.map(q => q.med), marker: { color: C.sel },
+      error_y: { type: 'data', symmetric: false, array: rst.map(q => q.p75 - q.med), arrayminus: rst.map(q => q.med - q.p25), color: C.text2, thickness: 1.2 },
+      customdata: rst.map(q => [q.n, q.mean, q.p90]), hovertemplate: 'median %{y:.1f} min · mean %{customdata[1]:.1f} · p90 %{customdata[2]:.1f} · n=%{customdata[0]}<extra></extra>' }], layR, cfg);
+    const byH = {}; full.forEach(p => { (byH[p.hour] = byH[p.hour] || []).push(p.sum / 60); });
+    const hs = Object.keys(byH).map(Number).sort((a, b) => a - b).filter(h => byH[h].length >= 3), hst = hs.map(h => stats(byH[h]));
+    const layH = deep(base); layH.yaxis.title = { text: 'Minutes', font: { size: 10 } }; layH.xaxis.title = { text: 'Entry hour', font: { size: 10 } }; layH.xaxis.dtick = 3; layH.xaxis.range = [-0.5, 23.5];
+    Plotly.react($('cSelHour'), [
+      { type: 'scatter', x: [...hs, ...hs.slice().reverse()], y: [...hst.map(q => q.p75), ...hst.map(q => q.p25).reverse()], fill: 'toself', fillcolor: C.sel + '26', line: { width: 0 }, hoverinfo: 'skip', showlegend: false },
+      { type: 'scatter', mode: 'lines+markers', x: hs, y: hst.map(q => q.med), name: 'Median', line: { color: C.sel, width: 2 }, marker: { size: 5 }, customdata: hst.map(q => q.n), hovertemplate: '%{y:.1f} min (n=%{customdata})<extra></extra>' }], layH, cfg);
+    const acc = {};
+    per.forEach(p => { const r = STI[p.i][STC.route]; p.links.forEach(([f, t, sec]) => { ['all', r].forEach(rr => { const k = rr + '|' + f + '-' + t; (acc[k] = acc[k] || { r: rr, f, t, v: [] }).v.push(sec); }); }); });
+    selTableRows = Object.values(acc).map(a => { const q = stats(a.v), mi = havMi(CL[a.f], CL[a.t]);
+      return [a.r === 'all' ? 'All' : a.r, CL[a.f][1], CL[a.t][1], linkDir(a.f, a.t), mi, q.n, Math.round(q.mean), q.med, q.p25, q.p75, q.p90, q.min, q.max, mi / (q.med / 3600)]; });
+    makeTable('tSel', 'selTableNote', SELCOLS, SELC, selTableRows, selSort, 500, 'route × link rows');
+  }
+  function refreshSelection() { const s = state(); drawCorrMap(s, filteredSegs(s)); drawSelection(s); writeHash(); }
 
   // ================= downloads =================
   function csv(cols, rows) { const esc = v => v == null ? '' : (/[",\n]/.test(String(v)) ? '"' + String(v).replace(/"/g, '""') + '"' : String(v)); return [cols.join(','), ...rows.map(r => r.map(esc).join(','))].join('\n'); }
-  function download(name, text) { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type: 'text/csv' })); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000); }
+  function download(name, text, type = 'text/csv') { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type })); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000); }
   const tag = s => `r${s.route}_${s.dir}_${s.day}_${s.period}`;
   $('dlStops').onclick = () => { const s = state(); download(`njt_stops_${tag(s)}.csv`, csv(DATA.stop_cols, filteredStops(s))); };
   $('dlTrips').onclick = () => { const s = state(); download(`njt_trips_${tag(s)}.csv`, csv(DATA.trip_cols, filteredTrips(s))); };
-  $('dlPings').onclick = () => { const s = state(); const key = s.day === 'weekend' ? 'weekend' : (s.period === 'all' ? 'all' : s.period); const ki = PK[key];
-    download(`njt_ping_grid_${key}.csv`, csv(['lat', 'lon', 'slice', 'pings', 'vehicles', 'median_moving_kmh', 'stopped_share'], DATA.pings.filter(p => p[ki]).map(p => [p[0], p[1], key, ...p[ki]]))); };
+  $('dlPings').onclick = () => { const s = state(); const key = s.day === 'weekend' ? 'weekend' : (s.period === 'all' ? 'all' : s.period), ki = PK[key];
+    download(`njt_ping_grid_${key}.csv`, csv(['lat', 'lon', 'slice', 'pings', 'vehicles', 'median_moving_mph', 'stopped_share'], DATA.pings.filter(p => p[ki]).map(p => [p[0], p[1], key, ...p[ki]]))); };
   $('dlLoad').onclick = () => { if (!currentLoad) return alert('Select a single route first.'); const L_ = currentLoad;
     download(`njt_load_r${L_.r}_${L_.d}_p${L_.p}_${L_.dt}_${L_.pk}.csv`, csv(['stop_seq', 'stop_desc', 'mean_boardings', 'mean_alightings', 'mean_load', 'p90_load'], L_.rows)); };
   $('dlSegs').onclick = () => { const s = state(); download(`njt_us9_segments_${tag(s)}.csv`, csv(SEG_TABLE_COLS, segTableRows)); };
-  $('dlCorrTrips').onclick = () => { const s = state(); download(`njt_us9_trips_${tag(s)}_min${s.minkm}km.csv`, csv(CR.trip_cols || [], filteredCorrTrips(s))); };
+  $('dlCorrTrips').onclick = () => { const s = state(); download(`njt_us9_trips_${tag(s)}_min${s.minmi}mi.csv`, csv(CR.trip_cols || [], filteredCorrTrips(s))); };
   $('dlProfile').onclick = () => { if (!currentProf.length) return alert('No profile for this selection.'); download(`njt_us9_profile.csv`, csv(CR.prof_cols, currentProf)); };
-
-  // ================= tabs =================
-  let activeTab = 'perf';
-  function setTab(t) {
-    activeTab = t;
-    document.querySelectorAll('.tabs button').forEach(b => b.classList.toggle('active', b.dataset.tab === t));
-    document.querySelectorAll('.pane').forEach(p => p.classList.toggle('active', p.id === 'pane-' + t));
-    setTimeout(() => {
-      (t === 'perf' ? ['cLoad', 'cOtp', 'cDaily', 'cTT'] : ['cCorrTT', 'cProf', 'cSlow', 'cCorrHist']).forEach(id => { try { Plotly.Plots.resize($(id)); } catch (e) {} });
-      const m = t === 'perf' ? map : map2;
-      m.invalidateSize();
-      // A map created inside a hidden pane cannot fit bounds; do it on first show.
-      if (!m._fitted) { m.fitBounds(CORR_BBOX); m._fitted = true; }
-    }, 30);
-    writeHash();
-  }
-  document.querySelectorAll('.tabs button').forEach(b => b.onclick = () => setTab(b.dataset.tab));
+  $('dlSelTimes').onclick = () => { if (!selResult) return alert('Select segments first.'); const rows = [];
+    selResult.per.forEach(p => { const tr = STI[p.i]; p.links.forEach(([f, t, sec, h, ld, dw]) => { const mi = havMi(CL[f], CL[t]); rows.push([tr[STC.trip_uid], tr[STC.date], tr[STC.route], tr[STC.direction], tr[STC.daytype], h, f, CL[f][1], t, CL[t][1], linkDir(f, t), mi.toFixed(3), sec, (mi / (sec / 3600)).toFixed(1), ld, dw < 0 ? '' : dw]); }); });
+    download('njt_selection_segment_times.csv', csv(['trip_uid', 'date', 'route', 'direction', 'daytype', 'hour', 'from_loc', 'from_desc', 'to_loc', 'to_desc', 'dir', 'miles', 'seconds', 'mph', 'load', 'dwell_at_arrival_s'], rows)); };
+  $('dlSelSummary').onclick = () => { if (!selTableRows.length) return alert('Select segments first.'); download('njt_selection_summary_by_route.csv', csv(SELCOLS.map(c => c[0]), selTableRows.map(r => r.map(v => typeof v === 'number' ? +v.toFixed(2) : v)))); };
+  $('dlSelTotals').onclick = () => { if (!selResult) return alert('Select segments first.');
+    download('njt_selection_trip_totals.csv', csv(['trip_uid', 'date', 'route', 'direction', 'daytype', 'entry_hour', 'links', 'miles', 'seconds', 'minutes', 'mph'],
+      selResult.full.map(p => { const tr = STI[p.i]; return [tr[STC.trip_uid], tr[STC.date], tr[STC.route], tr[STC.direction], tr[STC.daytype], p.hour, p.n, p.mi.toFixed(3), p.sum, (p.sum / 60).toFixed(2), (p.mi / (p.sum / 3600)).toFixed(1)]; }))); };
+  $('dlSelPings').onclick = () => { if (!selLinks.size) return alert('Select segments first.');
+    download('njt_selection_avl_ping_summary.csv', csv(['from_loc', 'from_desc', 'to_loc', 'to_desc', ...CR.linkping_cols.slice(2)],
+      (CR.linkpings || []).filter(x => selLinks.has(linkKey(x[LPC.from_loc], x[LPC.to_loc]))).map(x => [x[LPC.from_loc], CL[x[LPC.from_loc]][1], x[LPC.to_loc], CL[x[LPC.to_loc]][1], ...x.slice(2)]))); };
+  $('dlSelJson').onclick = () => { if (!selInfo) return alert('Select segments first.'); const s = state();
+    download('selection.json', JSON.stringify({ mode: selInfo.mode, links: [...selLinks].map(k => k.split('-').map(Number)),
+      span: selInfo.mode === 'span' ? { from_loc: span.a, to_loc: span.b, from_pos: CL[span.a][4], to_pos: CL[span.b][4], dir: selInfo.dir } : null,
+      filters: { route: s.route, dir: s.dir, day: s.day, period: s.period },
+      locs: [...new Set([...selLinks].flatMap(k => k.split('-').map(Number)))].map(id => ({ loc_id: id, desc: CL[id][1], lat: CL[id][2], lon: CL[id][3], pos_mi: CL[id][4] })), built: M.generated }, null, 1), 'application/json'); };
 
   // ================= URL hash <-> state =================
-  const HASH = { route: fRoute, dir: fDir, day: fDay, period: fPeriod, color: fColor, base: $('fBase'), segcolor: $('fSegColor'), minkm: $('fMinKm') };
+  const HASH = { route: fRoute, dir: fDir, day: fDay, period: fPeriod, color: fColor, base: $('fBase'), segcolor: $('fSegColor'), minmi: $('fMinMi'), selmode: $('fSelMode') };
   const CHK = { stops: $('lStops'), lines: $('lLines'), pings: $('lPings'), pingspeed: $('lPingSpeed'), cstops: $('lCorrStops'), cpings: $('lCorrPings') };
   function readHash() {
     const p = new URLSearchParams(location.hash.replace(/^#/, ''));
     for (const [k, el] of Object.entries(HASH)) { const v = p.get(k); if (v != null && [...el.options].some(o => o.value === v)) el.value = v; }
     for (const [k, el] of Object.entries(CHK)) { const v = p.get(k); if (v != null) el.checked = v === '1'; }
     const t = p.get('tab'); if (t === 'corr' || t === 'perf') activeTab = t;
+    drawerOpen = p.get('filters') === '1';
+    const sel = p.get('sel'); if (sel) selLinks = new Set(sel.split(',').filter(k => /^\d+-\d+$/.test(k) && CL[+k.split('-')[0]] && CL[+k.split('-')[1]]));
+    const sa = p.get('spa'), sb = p.get('spb'); if (sa != null && sb != null && CL[+sa] && CL[+sb]) span = { a: +sa, b: +sb };
   }
   function writeHash() {
-    const p = new URLSearchParams(); p.set('tab', activeTab);
+    const p = new URLSearchParams(); p.set('tab', activeTab); p.set('filters', drawerOpen ? '1' : '0');
     for (const [k, el] of Object.entries(HASH)) p.set(k, el.value);
     for (const [k, el] of Object.entries(CHK)) p.set(k, el.checked ? '1' : '0');
+    if (selLinks.size) p.set('sel', [...selLinks].join(','));
+    if (span.a != null && span.b != null) { p.set('spa', span.a); p.set('spb', span.b); }
     history.replaceState(null, '', '#' + p.toString());
   }
 
   // ================= refresh =================
   function refresh() {
-    const s = state();
-    const stops = filteredStops(s), trips = filteredTrips(s);
+    const s = state(), stops = filteredStops(s), trips = filteredTrips(s);
     drawKpis(s, trips, stops); drawMap(s, stops); drawLoad(s); drawOtp(s); drawDaily(s); drawTT(trips);
     makeTable('tStops', 'tableNote', TCOLS, SC, stops, stopSort, 600, 'route-direction-stop rows');
     if (CR.locs) {
       const segs = filteredSegs(s), ctrips = filteredCorrTrips(s);
-      $('corrNote').textContent = `US-9 corridor: ${CR.locs.length} stop locations over ${CR.length_km} km from Lakewood Bus Terminal to Old Bridge Park & Ride. ` +
-        `Direction filter maps Inbound → Northbound, Outbound → Southbound. Segment times are departure at one stop to arrival at the next, aggregated across ${s.route === 'all' ? 'all corridor routes' : 'route ' + s.route}.`;
+      $('corrNote').textContent = `US-9 corridor: ${CR.locs.length} stop locations over ${CR.length_mi} mi from Lakewood Bus Terminal to Old Bridge Park & Ride. Direction filter maps Inbound → Northbound, Outbound → Southbound. Segment times are departure at one stop to arrival at the next, aggregated across ${s.route === 'all' ? 'all corridor routes' : 'route ' + s.route}.`;
       drawCorrKpis(s, ctrips, segs); drawCorrMap(s, segs); drawCorrTT(s, ctrips); drawCorrProfile(s); drawCorrSlow(segs); drawCorrHist(ctrips);
-      segTableRows = segRowsForTable(segs);
-      makeTable('tSegs', 'segTableNote', SEGCOLS, SGT, segTableRows, segSort, 800, 'segments');
-    } else {
-      $('corrNote').textContent = 'Corridor tables not built. Run scripts/python/njt_corridor.py, then rebuild the dashboard.';
-    }
+      segTableRows = segRowsForTable(segs); makeTable('tSegs', 'segTableNote', SEGCOLS, SGT, segTableRows, segSort, 800, 'segments');
+      drawSelection(s);
+    } else { $('corrNote').textContent = 'Corridor tables not built. Run scripts/python/njt_corridor.py, then rebuild the dashboard.'; }
     writeHash();
   }
   [...Object.values(HASH), ...Object.values(CHK)].forEach(el => el.addEventListener('change', () => {
     if (el === $('fBase')) { map.setBase(el.value); map2.setBase(el.value); writeHash(); return; }
+    if (el === $('fSelMode')) return;  // handled above
     refresh(); }));
   readHash();
   map.setBase($('fBase').value); map2.setBase($('fBase').value);
+  $('layout').classList.toggle('open', drawerOpen); $('btnFilters').classList.toggle('on', drawerOpen);
   setTab(activeTab);
   refresh();
 })();

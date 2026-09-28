@@ -70,15 +70,15 @@ seg["to_lat"], seg["to_lon"] = nxt["lat"], nxt["lon"]
 seg["seg_tt_sec"] = nxt["arr_time_sec"] - seg["dep_time_sec"]
 la1, lo1, la2, lo2 = (np.radians(seg[c].astype("float64")) for c in ("lat", "lon", "to_lat", "to_lon"))
 a = np.sin((la2 - la1) / 2) ** 2 + np.cos(la1) * np.cos(la2) * np.sin((lo2 - lo1) / 2) ** 2
-seg["seg_km"] = 2 * 6371 * np.arcsin(np.sqrt(a))
+seg["seg_mi"] = 2 * 3958.8 * np.arcsin(np.sqrt(a))
 seg = seg.dropna(subset=["seg_tt_sec", "to_stop_id"])
 seg = seg[(seg.seg_tt_sec > 0) & (seg.seg_tt_sec < 3600)].copy()
-seg["seg_kmh"] = seg["seg_km"] / (seg["seg_tt_sec"] / 3600)
+seg["seg_mph"] = seg["seg_mi"] / (seg["seg_tt_sec"] / 3600)
 seg.to_parquet(PROC / "apc_segments.parquet", index=False)
 log("\n=== Segments ===")
 log("segments:", f"{len(seg):,}", "| median seg time s:", seg.seg_tt_sec.median(),
-    "| median seg km:", round(seg.seg_km.median(), 3),
-    "| median implied speed km/h:", round(seg.seg_kmh.replace([np.inf], np.nan).median(), 1))
+    "| median seg mi:", round(seg.seg_mi.median(), 3),
+    "| median implied speed mph:", round(seg.seg_mph.replace([np.inf], np.nan).median(), 1))
 
 # ------------------------------------------------------------ summary tables
 ok_tt = trips[trips.tt_ok]
@@ -237,14 +237,14 @@ ax.set_xlabel("Minutes late (+) / early (-)"); ax.set_ylabel("Stop records")
 fig.savefig(FIG / "apc_schedule_deviation.png"); plt.close(fig)
 
 # 10. segment speed by hour, top routes
-sg = seg[seg.route.isin(top_routes) & seg.seg_kmh.between(1, 120)]
-sp = sg.groupby(["route", "hour"]).seg_kmh.median().unstack(0)
+sg = seg[seg.route.isin(top_routes) & seg.seg_mph.between(1, 75)]
+sp = sg.groupby(["route", "hour"]).seg_mph.median().unstack(0)
 fig, ax = plt.subplots(figsize=(9, 3.8))
 for i, rt in enumerate(top_routes):
     if rt in sp:
         ax.plot(sp.index, sp[rt], color=vs.SERIES[i], label=f"Route {rt}")
 ax.set_title("Median stop-to-stop speed by hour (straight-line distance / segment time)")
-ax.set_xlabel("Hour of day"); ax.set_ylabel("km/h"); ax.set_xticks(range(0, 24, 3)); ax.legend()
+ax.set_xlabel("Hour of day"); ax.set_ylabel("mph"); ax.set_xticks(range(0, 24, 3)); ax.legend()
 fig.savefig(FIG / "apc_segment_speed_by_hour.png"); plt.close(fig)
 
 # 11. stop map, boardings sized

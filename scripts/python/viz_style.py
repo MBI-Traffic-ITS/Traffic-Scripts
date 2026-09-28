@@ -13,7 +13,33 @@ SEQ_CMAP = mpl.colors.LinearSegmentedColormap.from_list("seq_blue", SEQ_BLUE)
 TEXT, TEXT2, MUTED, GRID, SURFACE = "#0b0b0b", "#52514e", "#8a8985", "#e6e5e1", "#fcfcfb"
 
 
+def _patch_savefig_retry(tries: int = 6, wait: float = 0.8) -> None:
+    """Retry Figure.savefig on OSError.
+
+    On this Windows box freshly written PNGs are sometimes briefly locked by a
+    scanner / sync client, which surfaces as OSError(22, 'Invalid argument').
+    """
+    import time
+    from matplotlib.figure import Figure
+
+    if getattr(Figure, "_njt_retry_patched", False):
+        return
+    orig = Figure.savefig
+
+    def savefig(self, *args, **kwargs):
+        for i in range(tries):
+            try:
+                return orig(self, *args, **kwargs)
+            except OSError as e:
+                if i == tries - 1:
+                    raise
+                time.sleep(wait * (i + 1))
+    Figure.savefig = savefig
+    Figure._njt_retry_patched = True
+
+
 def apply() -> None:
+    _patch_savefig_retry()
     plt.rcParams.update({
         "figure.facecolor": SURFACE, "axes.facecolor": SURFACE, "savefig.facecolor": SURFACE,
         "axes.edgecolor": GRID, "axes.linewidth": 0.8, "axes.spines.top": False,
