@@ -187,11 +187,33 @@
         <h2>Selected segments <span id="selTitle"></span></h2>
         <div class="kpis" id="kpis3"></div>
         <h2>Travel time by route <span>(trips covering the whole selection; bar = median, whisker = p25–p75)</span></h2><div id="cSelRoute" class="chart" style="height:200px"></div>
-        <h2>Travel time by entry hour <span>(median, IQR band)</span></h2><div id="cSelHour" class="chart" style="height:200px"></div>
+        <h2>Travel time by entry hour <span>(all hours, selected period shaded; median, IQR band)</span></h2><div id="cSelHour" class="chart" style="height:200px"></div>
         <h2>Per route and link <span id="selTableNote"></span></h2>
         <div class="tablewrap" style="max-height:260px"><table id="tSel"><thead></thead><tbody></tbody></table></div>
+        <div class="btnrow">
+          <button id="dlSelTimes2">Download per-trip times</button>
+          <button id="dlSelTotals2">Download trip totals</button>
+          <button id="dlSelSummary2">Download per-route summary</button>
+          <button id="dlSelHeat">Download link × hour table</button>
+          <button id="dlSelJson2">Download selection JSON</button>
+        </div>
       </div>
-      <div class="panel"><h2>Corridor travel time by entry hour <span>(median, IQR; dashed = scheduled between corridor timepoints)</span></h2><div id="cCorrTT" class="chart"></div></div>
+      <div class="panel">
+        <h2>Segment × hour heat map <span id="heatNote"></span></h2>
+        <div class="btnrow" style="margin:0 0 6px">
+          <select id="fHeatMetric" style="font:inherit;font-size:12px;padding:4px 6px;border:1px solid var(--border);border-radius:6px;background:var(--surface)">
+            <option value="med_s">Median segment time (s)</option><option value="min_per_mi">Minutes per mile</option>
+            <option value="mph">Median speed (mph)</option><option value="p90_s">p90 segment time (s)</option><option value="n">Observations</option>
+          </select>
+          <select id="fHeatScope" style="font:inherit;font-size:12px;padding:4px 6px;border:1px solid var(--border);border-radius:6px;background:var(--surface)">
+            <option value="auto">Selection if any, else all links</option><option value="all">All links (n ≥ 20)</option><option value="sel">Selected links only</option>
+          </select>
+          <button id="dlHeat">Download heat map CSV</button>
+        </div>
+        <div id="cHeatNB" class="chart" style="height:260px"></div>
+        <div id="cHeatSB" class="chart" style="height:260px"></div>
+      </div>
+      <div class="panel"><h2>Corridor travel time by entry hour <span>(all hours, selected period shaded; median, IQR; dashed = scheduled between corridor timepoints)</span></h2><div id="cCorrTT" class="chart"></div></div>
       <div class="panel"><h2>Cumulative time along corridor timepoints <span id="profNote"></span></h2>
         <div class="chartwrap"><div id="cProf" class="chart"></div><div class="msg" id="cProfMsg"></div></div></div>
       <div class="panel"><h2>Slowest segments <span>(median minutes per mile, n ≥ 20, ≥ 0.2 mi)</span></h2><div id="cSlow" class="chart" style="height:320px"></div></div>
@@ -273,7 +295,7 @@ const DATA = /*__DATA__*/null;
   }
   $('btnFilters').onclick = () => setDrawer(!drawerOpen);
   $('mapcol').addEventListener('transitionend', () => { map.invalidateSize(); map2.invalidateSize(); });
-  function resizeCharts() { ['cLoad', 'cOtp', 'cDaily', 'cTT', 'cCorrTT', 'cProf', 'cSlow', 'cCorrHist', 'cSelRoute', 'cSelHour'].forEach(id => { const el = $(id); if (el && el.offsetParent) { try { Plotly.Plots.resize(el); } catch (e) {} } }); }
+  function resizeCharts() { ['cLoad', 'cOtp', 'cDaily', 'cTT', 'cCorrTT', 'cProf', 'cSlow', 'cCorrHist', 'cSelRoute', 'cSelHour', 'cHeatNB', 'cHeatSB'].forEach(id => { const el = $(id); if (el && el.offsetParent) { try { Plotly.Plots.resize(el); } catch (e) {} } }); }
   function setTab(t) {
     activeTab = t;
     document.querySelectorAll('.tabs button').forEach(b => b.classList.toggle('active', b.dataset.tab === t));
@@ -454,6 +476,8 @@ const DATA = /*__DATA__*/null;
   const CT = CR.trip_cols ? Object.fromEntries(CR.trip_cols.map((c, i) => [c, i])) : {};
   const PR = CR.prof_cols ? Object.fromEntries(CR.prof_cols.map((c, i) => [c, i])) : {};
   const corrDir = s => s.dir === 'all' ? null : (s.dir === 'Inbound' ? 'Northbound' : 'Southbound');
+  const periodShade = s => { if (s.period === 'all') return []; const [h0, h1] = periodHours[s.period];
+    return [{ type: 'rect', xref: 'x', yref: 'paper', x0: h0 - 0.5, x1: h1 - 0.5, y0: 0, y1: 1, fillcolor: C.text2, opacity: 0.08, line: { width: 0 } }]; };
   function filteredSegs(s) { const rt = s.route === 'all' ? 0 : +s.route, d = corrDir(s);
     return (CR.segs || []).filter(x => x[SG.route] === rt && x[SG.daytype] === s.day && x[SG.period] === s.period && (!d || x[SG.dir] === d)); }
   function filteredCorrTrips(s) { const d = corrDir(s);
@@ -521,7 +545,9 @@ const DATA = /*__DATA__*/null;
       ['Segments shown', fmt.n(segs.length)], ['Mean segment time', segMed != null ? fmt.i(segMed) + ' s' : '–'],
     ]);
   }
-  function drawCorrTT(s, trips) {
+  function drawCorrTT(s, tripsIgnored) {
+    // full day regardless of the period filter; the chosen period is shaded
+    const trips = filteredCorrTrips({ ...s, period: 'all' });
     const traces = [];
     [['Northbound', C.s1], ['Southbound', C.s2]].forEach(([d, col]) => {
       const t = trips.filter(x => x[CT.dir] === d && x[CT.start_hour] != null), byH = {};
@@ -534,6 +560,7 @@ const DATA = /*__DATA__*/null;
       traces.push({ type: 'scatter', mode: 'lines', x: hs, y: sch, name: `${d} scheduled`, line: { color: col, width: 1.5, dash: 'dash' }, hovertemplate: 'sched %{y:.0f} min<extra>' + d + '</extra>' });
     });
     const lay = deep(base); lay.xaxis.title = { text: 'Hour of corridor entry', font: { size: 10 } }; lay.yaxis.title = { text: 'Minutes', font: { size: 10 } }; lay.xaxis.dtick = 3; lay.xaxis.range = [-0.5, 23.5]; lay.margin.t = 26; lay.legend.y = 1.22;
+    lay.shapes = periodShade(s);
     Plotly.react($('cCorrTT'), traces, lay, cfg);
   }
   let currentProf = [];
@@ -584,9 +611,9 @@ const DATA = /*__DATA__*/null;
       return { mode: 'links', links, mi: links.reduce((a, [f, t]) => a + havMi(CL[f], CL[t]), 0), label: `${links.length} link${links.length > 1 ? 's' : ''}` }; }
     return null;
   }
-  function computeSelection(s, info) {
+  function computeSelection(s, info, ignorePeriod = false) {
     if (!ST || !info) return null;
-    const rt = s.route === 'all' ? null : +s.route, [h0, h1] = periodHours[s.period], d = corrDir(s), per = new Map();
+    const rt = s.route === 'all' ? null : +s.route, [h0, h1] = periodHours[ignorePeriod ? 'all' : s.period], d = corrDir(s), per = new Map();
     for (let k = 0; k < ST.t.length; k++) {
       const f = ST.f[k], t = ST.to[k], key = f + '-' + t;
       if (info.mode === 'links') { if (!selLinks.has(key)) continue; }
@@ -636,9 +663,11 @@ const DATA = /*__DATA__*/null;
     Plotly.react($('cSelRoute'), [{ type: 'bar', x: rs.map(r => 'Route ' + r), y: rst.map(q => q.med), marker: { color: C.sel },
       error_y: { type: 'data', symmetric: false, array: rst.map(q => q.p75 - q.med), arrayminus: rst.map(q => q.med - q.p25), color: C.text2, thickness: 1.2 },
       customdata: rst.map(q => [q.n, q.mean, q.p90]), hovertemplate: 'median %{y:.1f} min · mean %{customdata[1]:.1f} · p90 %{customdata[2]:.1f} · n=%{customdata[0]}<extra></extra>' }], layR, cfg);
-    const byH = {}; full.forEach(p => { (byH[p.hour] = byH[p.hour] || []).push(p.sum / 60); });
+    // by hour: full day, period shaded
+    const fullDay = computeSelection(s, selInfo, true).full;
+    const byH = {}; fullDay.forEach(p => { (byH[p.hour] = byH[p.hour] || []).push(p.sum / 60); });
     const hs = Object.keys(byH).map(Number).sort((a, b) => a - b).filter(h => byH[h].length >= 3), hst = hs.map(h => stats(byH[h]));
-    const layH = deep(base); layH.yaxis.title = { text: 'Minutes', font: { size: 10 } }; layH.xaxis.title = { text: 'Entry hour', font: { size: 10 } }; layH.xaxis.dtick = 3; layH.xaxis.range = [-0.5, 23.5];
+    const layH = deep(base); layH.yaxis.title = { text: 'Minutes', font: { size: 10 } }; layH.xaxis.title = { text: 'Entry hour', font: { size: 10 } }; layH.xaxis.dtick = 3; layH.xaxis.range = [-0.5, 23.5]; layH.shapes = periodShade(s);
     Plotly.react($('cSelHour'), [
       { type: 'scatter', x: [...hs, ...hs.slice().reverse()], y: [...hst.map(q => q.p75), ...hst.map(q => q.p25).reverse()], fill: 'toself', fillcolor: C.sel + '26', line: { width: 0 }, hoverinfo: 'skip', showlegend: false },
       { type: 'scatter', mode: 'lines+markers', x: hs, y: hst.map(q => q.med), name: 'Median', line: { color: C.sel, width: 2 }, marker: { size: 5 }, customdata: hst.map(q => q.n), hovertemplate: '%{y:.1f} min (n=%{customdata})<extra></extra>' }], layH, cfg);
@@ -648,7 +677,67 @@ const DATA = /*__DATA__*/null;
       return [a.r === 'all' ? 'All' : a.r, CL[a.f][1], CL[a.t][1], linkDir(a.f, a.t), mi, q.n, Math.round(q.mean), q.med, q.p25, q.p75, q.p90, q.min, q.max, mi / (q.med / 3600)]; });
     makeTable('tSel', 'selTableNote', SELCOLS, SELC, selTableRows, selSort, 500, 'route × link rows');
   }
-  function refreshSelection() { const s = state(); drawCorrMap(s, filteredSegs(s)); drawSelection(s); writeHash(); }
+  // ---- segment x hour heat map (client-side from per-trip segment times; ignores the period filter, shades it instead)
+  let heatRows = [];
+  function heatData(s, dir, onlyKeys) {
+    if (!ST) return null;
+    const rt = s.route === 'all' ? null : +s.route, acc = new Map();
+    for (let k = 0; k < ST.t.length; k++) {
+      const f = ST.f[k], t = ST.to[k], key = f + '-' + t;
+      if (onlyKeys && !onlyKeys.has(key)) continue;
+      if (linkDir(f, t) !== dir) continue;
+      const trip = STI[ST.t[k]];
+      if (rt != null && trip[STC.route] !== rt) continue;
+      if (s.day !== 'all' && trip[STC.daytype] !== s.day) continue;
+      let a = acc.get(key); if (!a) { a = { f, t, hours: Array.from({ length: 24 }, () => []), n: 0 }; acc.set(key, a); }
+      a.hours[ST.h[k]].push(ST.s[k]); a.n++;
+    }
+    let rows = [...acc.values()].filter(a => onlyKeys || a.n >= 20);
+    rows.forEach(a => { a.mi = havMi(CL[a.f], CL[a.t]); a.pos = CL[a.f][4]; a.label = `${CL[a.f][1].slice(0, 22)} → ${CL[a.t][1].slice(0, 22)}`; });
+    rows.sort((a, b) => dir === 'Northbound' ? a.pos - b.pos : b.pos - a.pos);
+    rows.forEach(a => { a.cells = a.hours.map(v => { if (v.length < 3) return null; const q = stats(v); return { n: q.n, med_s: q.med, mean_s: q.mean, p90_s: q.p90, min_per_mi: q.med / 60 / a.mi, mph: a.mi / (q.med / 3600) }; }); });
+    return rows;
+  }
+  function drawHeat(s) {
+    const metric = $('fHeatMetric').value, scope = $('fHeatScope').value;
+    const useSel = (scope === 'sel' || (scope === 'auto' && selLinks.size > 0)) && selLinks.size > 0;
+    const d = corrDir(s), dirs = d ? [d] : ['Northbound', 'Southbound'];
+    heatRows = [];
+    const label = { med_s: 'median s', min_per_mi: 'min/mi', mph: 'mph', p90_s: 'p90 s', n: 'obs' }[metric];
+    const good = metric === 'mph', seq = metric === 'n';
+    const scale = seq ? [[0, '#cde2fb'], [1, '#0d366b']] : (good ? GOOD5 : BAD5).map((c, i) => [i / 4, c]);
+    ['Northbound', 'Southbound'].forEach(dd => {
+      const el = $(dd === 'Northbound' ? 'cHeatNB' : 'cHeatSB');
+      if (!dirs.includes(dd)) { el.style.display = 'none'; return; }
+      el.style.display = '';
+      const rows = heatData(s, dd, useSel ? selLinks : null) || [];
+      rows.forEach(r => heatRows.push(r, dd));
+      const hs = [...Array(24).keys()];
+      const z = rows.map(r => r.cells.map(c => c ? c[metric] : null));
+      const cd = rows.map(r => r.cells.map(c => c ? [c.n, c.med_s, c.mph.toFixed(1), c.min_per_mi.toFixed(2), c.p90_s] : [0, null, '', '', null]));
+      const vals = z.flat().filter(v => v != null), zmin = quantile(vals, 0.02), zmax = quantile(vals, 0.98);
+      const lay = deep(base); lay.margin = { l: 210, r: 10, t: 22, b: 30 }; lay.hovermode = 'closest'; lay.xaxis.dtick = 3; lay.xaxis.title = { text: 'Hour of day', font: { size: 10 } };
+      lay.yaxis = { autorange: 'reversed', tickfont: { size: 9 }, automargin: true }; lay.title = { text: `${dd} · ${rows.length} links · ${label}`, font: { size: 11, color: C.text2 }, x: 0, xanchor: 'left' };
+      const [h0, h1] = periodHours[s.period];
+      if (s.period !== 'all') lay.shapes = [{ type: 'rect', x0: h0 - 0.5, x1: h1 - 0.5, y0: -0.5, y1: rows.length - 0.5, line: { color: C.text, width: 1.5 }, fillcolor: 'rgba(0,0,0,0)' }];
+      el.style.height = Math.max(200, Math.min(900, 70 + rows.length * 13)) + 'px';
+      Plotly.react(el, [{ type: 'heatmap', x: hs, y: rows.map(r => r.label), z, customdata: cd, colorscale: scale, zmin, zmax, xgap: 1, ygap: 1, hoverongaps: false,
+        colorbar: { thickness: 8, len: 0.9, tickfont: { size: 9 }, title: { text: label, font: { size: 9 } } },
+        hovertemplate: '%{y}<br>hour %{x}: %{z:.1f} ' + label + '<br>n=%{customdata[0]} · median %{customdata[1]} s · %{customdata[2]} mph · %{customdata[3]} min/mi · p90 %{customdata[4]} s<extra></extra>' }], lay, cfg);
+    });
+    $('heatNote').textContent = `${useSel ? 'selected links' : 'all links with 20+ observations'} · ${s.route === 'all' ? 'all routes' : 'route ' + s.route}, ${selText(fDay)} · all hours (box = ${s.period === 'all' ? 'no period filter' : selText(fPeriod)}) · rows ordered in the direction of travel`;
+  }
+  function heatCsv() {
+    const rows = [];
+    for (let i = 0; i < heatRows.length; i += 2) { const r = heatRows[i], dd = heatRows[i + 1];
+      r.cells.forEach((c, h) => { if (c) rows.push([r.f, CL[r.f][1], r.t, CL[r.t][1], dd, r.mi.toFixed(3), h, c.n, c.med_s, Math.round(c.mean_s), c.p90_s, c.min_per_mi.toFixed(2), c.mph.toFixed(1)]); }); }
+    return csv(['from_loc', 'from_desc', 'to_loc', 'to_desc', 'dir', 'miles', 'hour', 'n', 'median_s', 'mean_s', 'p90_s', 'min_per_mi', 'mph'], rows);
+  }
+  $('dlHeat').onclick = () => { if (!heatRows.length) return alert('Nothing in the heat map.'); download('njt_us9_segment_hour_heatmap.csv', heatCsv()); };
+  $('dlSelHeat').onclick = () => { if (!selLinks.size) return alert('Select segments first.'); const s = state(); const keep = $('fHeatScope').value; $('fHeatScope').value = 'sel'; drawHeat(s); download('njt_selection_link_hour.csv', heatCsv()); $('fHeatScope').value = keep; drawHeat(s); };
+  ['fHeatMetric', 'fHeatScope'].forEach(id => $(id).addEventListener('change', () => drawHeat(state())));
+
+  function refreshSelection() { const s = state(); drawCorrMap(s, filteredSegs(s)); drawSelection(s); drawHeat(s); writeHash(); }
 
   // ================= downloads =================
   function csv(cols, rows) { const esc = v => v == null ? '' : (/[",\n]/.test(String(v)) ? '"' + String(v).replace(/"/g, '""') + '"' : String(v)); return [cols.join(','), ...rows.map(r => r.map(esc).join(','))].join('\n'); }
@@ -673,6 +762,8 @@ const DATA = /*__DATA__*/null;
   $('dlSelPings').onclick = () => { if (!selLinks.size) return alert('Select segments first.');
     download('njt_selection_avl_ping_summary.csv', csv(['from_loc', 'from_desc', 'to_loc', 'to_desc', ...CR.linkping_cols.slice(2)],
       (CR.linkpings || []).filter(x => selLinks.has(linkKey(x[LPC.from_loc], x[LPC.to_loc]))).map(x => [x[LPC.from_loc], CL[x[LPC.from_loc]][1], x[LPC.to_loc], CL[x[LPC.to_loc]][1], ...x.slice(2)]))); };
+  $('dlSelTimes2').onclick = () => $('dlSelTimes').click(); $('dlSelTotals2').onclick = () => $('dlSelTotals').click();
+  $('dlSelSummary2').onclick = () => $('dlSelSummary').click(); $('dlSelJson2').onclick = () => $('dlSelJson').click();
   $('dlSelJson').onclick = () => { if (!selInfo) return alert('Select segments first.'); const s = state();
     download('selection.json', JSON.stringify({ mode: selInfo.mode, links: [...selLinks].map(k => k.split('-').map(Number)),
       span: selInfo.mode === 'span' ? { from_loc: span.a, to_loc: span.b, from_pos: CL[span.a][4], to_pos: CL[span.b][4], dir: selInfo.dir } : null,
@@ -710,7 +801,7 @@ const DATA = /*__DATA__*/null;
       $('corrNote').textContent = `US-9 corridor: ${CR.locs.length} stop locations over ${CR.length_mi} mi from Lakewood Bus Terminal to Old Bridge Park & Ride. Direction filter maps Inbound → Northbound, Outbound → Southbound. Segment times are departure at one stop to arrival at the next, aggregated across ${s.route === 'all' ? 'all corridor routes' : 'route ' + s.route}.`;
       drawCorrKpis(s, ctrips, segs); drawCorrMap(s, segs); drawCorrTT(s, ctrips); drawCorrProfile(s); drawCorrSlow(segs); drawCorrHist(ctrips);
       segTableRows = segRowsForTable(segs); makeTable('tSegs', 'segTableNote', SEGCOLS, SGT, segTableRows, segSort, 800, 'segments');
-      drawSelection(s);
+      drawSelection(s); drawHeat(s);
     } else { $('corrNote').textContent = 'Corridor tables not built. Run scripts/python/njt_corridor.py, then rebuild the dashboard.'; }
     writeHash();
   }

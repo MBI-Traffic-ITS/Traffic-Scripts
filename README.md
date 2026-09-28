@@ -89,8 +89,11 @@ cumulative time along the timepoint chain, slowest segments).
 on the map, or switch to span mode and click two stops. The page computes,
 client-side, travel time for trips covering the whole selection (median,
 mean, quartiles, p90, by route and by entry hour), a per-route x link table,
-and the AVL ping count and speed on the selected links. Downloads from the
-drawer: per-trip segment times, per-route summary, trip totals, AVL ping
+and the AVL ping count and speed on the selected links. A **segment x hour
+heat map** (median seconds, min/mi, mph, p90 or observations per link per
+hour, rows ordered along the corridor) covers all links or just the
+selection; hourly charts always show the full day with the chosen period
+shaded. Downloads from the drawer and under the selection panel: per-trip segment times, per-route summary, trip totals, AVL ping
 summary, and a `selection.json`. For the **raw pings** inside the selection
 run:
 
