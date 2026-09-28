@@ -19,6 +19,7 @@ import pandas as pd
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from njt_common import (DAYTYPES, EARLY_MIN, LATE_MIN, PERIODS, PROC, SEATS,  # noqa: E402
                         attach_timepoints, load_apc, otp_summary, stop_performance)
+from njt_corridor_geo import load_road  # noqa: E402
 from paths import HTML, OUTPUTS_REPORTS  # noqa: E402
 
 REP = OUTPUTS_REPORTS / "njt_mar2025"
@@ -165,8 +166,8 @@ if (PROC / "corr_locs.parquet").exists():
     corr = {
         "length_mi": round(corr_len, 1),
         "bbox": [[float(locs.lat.min()), float(locs.lon.min())], [float(locs.lat.max()), float(locs.lon.max())]],
-        "loc_cols": ["loc_id", "desc", "lat", "lon", "pos_mi", "timepoint"],
-        "locs": [[int(x.loc_id), x.stop_desc, r(x.lat, 5), r(x.lon, 5), r(x.pos_mi, 2), bool(x.is_tp)] for x in locs.itertuples(index=False)],
+        "loc_cols": ["loc_id", "desc", "lat", "lon", "pos_mi", "timepoint", "on_us9"],
+        "locs": [[int(x.loc_id), x.stop_desc, r(x.lat, 5), r(x.lon, 5), r(x.pos_mi, 2), bool(x.is_tp), bool(x.on_us9)] for x in locs.itertuples(index=False)],
         "seg_cols": ["from_loc", "to_loc", "dir", "route", "daytype", "period", "n", "trips", "med_s", "p25_s", "p75_s", "p90_s", "mi", "med_mph", "min_per_mi", "med_to_dwell_s"],
         "segs": [[int(x.from_loc), int(x.to_loc), x.dir, int(x.route), x.daytype, x.period, int(x.n), int(x.trips), r(x.med_s, 0), r(x.p25_s, 0),
                   r(x.p75_s, 0), r(x.p90_s, 0), r(x.mi, 3), r(x.med_mph, 1), r(x.min_per_mi, 2), r(x.med_to_dwell_s, 0)]
@@ -194,6 +195,18 @@ if (PROC / "corr_locs.parquet").exists():
         "s": cs.seg_s.round(0).astype(int).tolist(), "h": cs.hour.astype(int).tolist(),
         "ld": cs["load"].fillna(0).astype(int).tolist(), "dw": cs.to_dwell_s.fillna(-1).round(0).astype(int).tolist(),
     }
+    # roadway geometry (from njt_us9_road.py) and snapped-ping bins along it (from njt_corridor_pings.py)
+    road = load_road()
+    if road is not None:
+        corr["road"] = {d: [[r(la, 5), r(lo, 5), r(p, 3)] for (la, lo), p in zip(ln["latlon"], ln["ref"])] for d, ln in road.lines.items()}
+        corr["road_length_mi"] = round(road.length_mi, 2)
+    rb = PROC / "corr_road_bins.parquet"
+    if rb.exists():
+        b = pd.read_parquet(rb)
+        corr["roadbin_cols"] = ["dir", "key", "pos_mi", "lat", "lon", "n", "vehicles", "med_mph", "stopped_share"]
+        corr["roadbins"] = [[x.dir, x.key, r(x.bin, 2), r(x.lat, 5), r(x.lon, 5), int(x.n), int(x.veh), r(x.med_mph, 1), r(x.stopped, 2)] for x in b.itertuples(index=False)]
+    else:
+        corr["roadbins"] = []
     # per-link AVL ping summaries (from njt_corridor_pings.py)
     lpp = PROC / "corr_link_pings.parquet"
     if lpp.exists():

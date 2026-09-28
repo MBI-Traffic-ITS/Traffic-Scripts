@@ -27,7 +27,7 @@ from matplotlib.collections import LineCollection
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import viz_style as vs  # noqa: E402
 from njt_common import PERIOD_KEYS, PERIOD_LABELS, PROC, load_apc, period_of  # noqa: E402
-from njt_corridor_geo import haversine_mi, project_onto_centerline  # noqa: E402
+from njt_corridor_geo import haversine_mi, load_road, project_onto_centerline  # noqa: E402
 from paths import OUTPUTS_FIGURES, OUTPUTS_REPORTS  # noqa: E402
 
 vs.apply()
@@ -37,6 +37,7 @@ FIG.mkdir(parents=True, exist_ok=True)
 REP.mkdir(parents=True, exist_ok=True)
 
 MAX_OFFSET_MI = 1.5      # stops farther from the centreline are not "corridor"
+ON_ROAD_FT = 300         # stops within this distance of the roadway count as "on US-9"
 MIN_TRIP_MI = 2.0        # keep corridor traversals of at least this length
 CORRIDOR_ROUTES = [139, 64, 67, 130, 132, 136, 63]
 
@@ -58,10 +59,14 @@ loc = loc.merge(names[["loc_key", "stop_desc"]], on="loc_key", how="left")
 loc["stop_desc"] = loc["stop_desc"].fillna("(unnamed)")
 loc["pos_mi"], loc["off_mi"], _ = project_onto_centerline(loc.lat, loc.lon)
 loc["in_corr"] = loc.off_mi <= MAX_OFFSET_MI
+# stops physically on US-9 (within ON_ROAD_FT of the roadway) vs. on a detour (Freehold Center loop etc.)
+loc["road_ft"] = (loc.off_mi * 5280).round(0)
+loc["on_us9"] = loc.road_ft <= ON_ROAD_FT
+log("road geometry:", "us9_road.geojson" if load_road() else "coarse centreline (run njt_us9_road.py for the real roadway)")
 loc = loc.sort_values("pos_mi").reset_index(drop=True)
 loc["loc_id"] = np.arange(len(loc))
 corr_len = loc[loc.in_corr].pos_mi.max() - loc[loc.in_corr].pos_mi.min()
-log(f"locations {len(loc)} | in corridor {int(loc.in_corr.sum())} | corridor length {corr_len:.1f} mi")
+log(f"locations {len(loc)} | in corridor {int(loc.in_corr.sum())} (on US-9 {int((loc.in_corr & loc.on_us9).sum())}) | corridor length {corr_len:.1f} mi")
 loc[loc.in_corr].to_csv(REP / "corr_locations.csv", index=False)
 loc.to_parquet(PROC / "corr_locs.parquet", index=False)
 apc = apc.merge(loc[["loc_key", "loc_id", "pos_mi", "in_corr"]], on="loc_key", how="left")

@@ -45,9 +45,10 @@ Run every script from the repo root, e.g. `python scripts/python/njt_ingest.py`.
 | `scripts/python/njt_explore_avl.py` | AVL GPS ping analysis: speeds, ping intervals, corridor speed maps, overlap with APC trips. |
 | `scripts/python/njt_common.py` | Shared NJT definitions: on-time window, periods, midnight unwrapping, trip builder, OTP / stop-performance / load-profile metric functions. |
 | `scripts/python/njt_performance.py` | On-time performance, schedule adherence along the route, stop performance, and per-route load profiles. Charts + CSVs. |
-| `scripts/python/njt_corridor_geo.py` | US-9 centreline (miles) and projection helpers shared by the corridor scripts. |
+| `scripts/python/njt_us9_road.py` | Builds the real US-9 roadway (northbound / southbound carriageways) from OpenStreetMap into `data/external/us9_road.geojson` (committed; delete `us9_osm_raw.json` to refetch). |
+| `scripts/python/njt_corridor_geo.py` | Corridor geometry: loads the roadway, snaps points to the nearer carriageway, positions everything on a reference chainage (miles along the NB line). Falls back to a coarse timepoint centreline if the road file is missing. |
 | `scripts/python/njt_corridor.py` | US-9 corridor (Lakewood to Old Bridge): stop-to-stop segment times, corridor traversal times, cumulative timepoint profiles. Charts + CSVs. |
-| `scripts/python/njt_corridor_pings.py` | Matches AVL pings to the corridor centreline (within 200 ft) and summarises them per stop-to-stop link. |
+| `scripts/python/njt_corridor_pings.py` | Snaps AVL pings to the US-9 roadway (within 200 ft), derives direction from movement along the road, and summarises pings per stop-to-stop link and per 0.05 mi road bin. |
 | `scripts/python/njt_export_selection.py` | Takes a `selection.json` downloaded from the dashboard and writes per-trip segment times, per-route summaries, trip totals and **raw AVL pings** for that selection. |
 | `scripts/python/njt_build_dashboard.py` | Injects metrics, corridor tables, per-trip segment times and an AVL ping grid into `html/njt_dashboard_template.html` and writes the self-contained dashboard. |
 
@@ -73,8 +74,9 @@ python scripts/python/njt_ingest.py            # raw -> data/processed/njt_mar20
 python scripts/python/njt_explore_apc.py       # -> apc_trips.parquet, apc_segments.parquet, charts, CSVs
 python scripts/python/njt_explore_avl.py       # -> avl_clean.parquet, charts, CSVs
 python scripts/python/njt_performance.py       # -> perf_*.csv/png, perf_{trips,stops,load}.parquet
+python scripts/python/njt_us9_road.py          # -> data/external/us9_road.geojson (needs internet once; already committed)
 python scripts/python/njt_corridor.py          # -> corr_*.csv/png, corr_{locs,segments,seg_agg,trips,profile}.parquet
-python scripts/python/njt_corridor_pings.py    # -> corr_pings.parquet, corr_link_pings.parquet/csv
+python scripts/python/njt_corridor_pings.py    # -> corr_pings.parquet, corr_link_pings.parquet/csv, corr_road_bins.parquet
 python scripts/python/njt_build_dashboard.py   # -> outputs/reports/njt_mar2025/njt_dashboard.html
 ```
 

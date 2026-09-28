@@ -184,12 +184,30 @@ Headline results, all days:
 
 All units are US: miles, mph, feet.
 
-The corridor is the US-9 centreline from Lakewood Bus Terminal to Old Bridge
-Park & Ride (25.3 mi), hardcoded in `njt_corridor_geo.py` from the route 139
-timepoints. Stops within 1.5 mi of it count as corridor stops (182
-locations); this keeps the Freehold Center loop that the buses actually run
-and drops the Englishtown / Tennent pattern variants. Timepoint pseudo-stops
-and named stops at the same coordinates are merged into one location.
+The corridor geometry is the real US-9 roadway from OpenStreetMap
+(`njt_us9_road.py`): separate northbound and southbound carriageways,
+chained south to north from just below Lakewood Bus Terminal to just above
+Old Bridge Park & Ride (26.4 mi northbound line). Every position in the
+corridor tables is a chainage in miles along the northbound line
+("reference"). A coarse centreline through the route 139 timepoints remains
+in `njt_corridor_geo.py` only to order OSM nodes and as a fallback.
+
+Stops within 1.5 mi of the road count as corridor stops (182 locations, 25.9
+mi span); this keeps the Freehold Center loop that the buses actually run and
+drops the Englishtown / Tennent pattern variants. Stops within 300 ft of the
+roadway are flagged `on_us9` (102 of 182); links between two such stops are
+drawn along the road in the dashboard and get AVL ping summaries. Detour
+links (Freehold Center loop, Lakewood terminal approach) are dashed and have
+no ping summary. Timepoint pseudo-stops and named stops at the same
+coordinates are merged into one location.
+
+**AVL pings** are snapped to the nearer carriageway: 1.70 million pings fall
+within 200 ft of US-9 (median offset 8 ft). Direction of travel is derived
+from movement along the road (position change between the previous and next
+ping of the same vehicle; the last known direction carries through stops),
+which agrees with the raw heading field 98.6% of the time and with the
+carriageway 95%. The remaining disagreements are the GPS noise that made
+NB/SB hard to read before.
 
 | Output | Content |
 |---|---|
@@ -197,7 +215,8 @@ and named stops at the same coordinates are merged into one location.
 | `corr_segment_times.csv` | stop-to-stop times (dep -> next arr) per direction, day type, period; n, median, p25/p75/p90, miles, mph |
 | `corr_trips.csv`, `corr_summary_by_period.csv` | each trip's corridor traversal: miles covered, observed minutes, scheduled minutes between corridor timepoints |
 | `corr_timepoint_profile.csv` | cumulative scheduled vs observed minutes along the timepoint chain per route / direction / period |
-| `corr_link_pings.csv` | AVL pings within 200 ft of US-9 per stop-to-stop link: count, vehicles, median moving mph, stopped share (949k pings matched) |
+| `corr_link_pings.csv` | snapped AVL pings per on-US-9 stop-to-stop link: count, vehicles, median moving mph, stopped share |
+| `corr_road_bins.parquet` | snapped pings per direction x 0.05 mi bin x period (the dashboard's snapped-ping layer) |
 
 Weekday near-full traversals (>= 75% of the corridor):
 

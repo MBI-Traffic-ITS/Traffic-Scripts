@@ -35,3 +35,6 @@ Python scripts for traffic data manipulation. Code is committed; data is not.
 - Corridor geometry lives in `njt_corridor_geo.py`; `njt_corridor_pings.py`
   needs `avl_clean.parquet` + corridor tables; `njt_export_selection.py`
   consumes the dashboard's selection.json.
+- Roadway: `njt_us9_road.py` builds `data/external/us9_road.geojson` from OSM
+  (force-added to git; small). All corridor positions are miles along its NB
+  line. Rebuild order: us9_road -> corridor -> corridor_pings -> build_dashboard.
