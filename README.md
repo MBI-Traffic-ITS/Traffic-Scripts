@@ -44,3 +44,17 @@ python -m venv .venv
 .\.venv\Scripts\Activate.ps1
 pip install -r requirements.txt
 ```
+
+## NJ Transit bus data (spring 2025)
+
+Raw files live in `data/raw/NJ Transit Bus Data/Mar 2025/` (not committed).
+Run in order from the repo root:
+
+```powershell
+python scripts/python/njt_ingest.py          # xlsx/csv -> data/processed/njt_mar2025/*.parquet
+python scripts/python/njt_explore_apc.py     # boarding/alighting, travel times, charts
+python scripts/python/njt_explore_avl.py     # GPS pings, speeds, maps, APC overlap
+```
+
+Findings and column notes: [docs/njt_mar2025_data_notes.md](docs/njt_mar2025_data_notes.md).
+Charts go to `outputs/figures/njt_mar2025/`, summary CSVs to `outputs/reports/njt_mar2025/`.

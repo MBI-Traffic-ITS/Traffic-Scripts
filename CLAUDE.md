@@ -18,3 +18,8 @@ Python scripts for traffic data manipulation. Code is committed; data is not.
 - Scripts read from `data/raw` or `data/external` and write to
   `data/processed` or `outputs/`. Do not overwrite files in `data/raw`.
 - Use pandas for tabular work; prefer parquet over CSV for intermediate files.
+
+## Current dataset
+- NJ Transit APC + AVL, 31 Mar - 31 May 2025. Notes in `docs/njt_mar2025_data_notes.md`.
+- Pipeline: `njt_ingest.py` -> `njt_explore_apc.py` -> `njt_explore_avl.py`.
+- Charts use `scripts/python/viz_style.py` (fixed palette, recessive axes). Keep to it.
