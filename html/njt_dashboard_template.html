@@ -88,6 +88,8 @@
   .help { display: inline-block; width: 15px; height: 15px; border-radius: 50%; background: var(--surface-2); border: 1px solid var(--border); color: var(--text-2);
     font-size: 10px; font-style: normal; font-weight: 600; text-align: center; line-height: 13px; margin-left: 5px; cursor: help; vertical-align: 1px; position: relative; }
   .help:hover { border-color: var(--s1); color: var(--s1); }
+  .dlbtn { font: inherit; font-size: 10.5px; padding: 1px 7px; margin-left: 6px; border: 1px solid var(--border); border-radius: 5px; background: var(--surface); color: var(--text-2); cursor: pointer; vertical-align: 1px; }
+  .dlbtn:hover { border-color: var(--s1); color: var(--s1); }
   .help:hover::after { content: attr(data-help); position: absolute; left: 0; top: 20px; z-index: 900; width: 320px; padding: 8px 10px; background: var(--text); color: #fff;
     font-size: 11.5px; font-weight: 400; line-height: 1.4; text-align: left; border-radius: 6px; white-space: normal; box-shadow: 0 4px 14px rgba(0,0,0,.25); }
   @media (max-width: 900px) {
@@ -633,6 +635,7 @@ const DATA = /*__DATA__*/null;
       return `<td class="${c[2] === 'l' ? 'l' : ''}">${v == null ? '–' : f(v)}</td>`; }).join('') + '</tr>').join('');
     $(noteId).textContent = `${rows.length} ${noteText}${rows.length > limit ? ` (first ${limit} shown, download for all)` : ''} · click a header to sort`;
   }
+  // stop pie needs a real trace name for the exporter
   const TCOLS = [['stop_desc', 'Stop', 'l'], ['route', 'Route'], ['direction', 'Dir', 'l'], ['seq', 'Seq'], ['trips', 'Trips'], ['boardings', 'Board'], ['alightings', 'Alight'],
     ['served_share', 'Served %', 'pct'], ['med_dwell_s', 'Dwell med s'], ['p90_dwell_s', 'Dwell p90 s'], ['avg_load', 'Load avg', 'f1'], ['p90_load', 'Load p90'],
     ['n_tp', 'TP obs'], ['ontime', 'On-time %', 'pct'], ['early', 'Early %', 'pct'], ['late', 'Late %', 'pct'], ['med_dev_min', 'Dev med', 'f1']];
@@ -1062,6 +1065,51 @@ const DATA = /*__DATA__*/null;
   $('dlRunPts').onclick = () => { if (!runIdx.length) return alert('No runs displayed.'); const rows = [];
     runIdx.forEach(i => { const x = RUNS[i], [p, v, t] = RUN_PTS[i]; for (let j = 0; j < p.length; j++) rows.push([x[RC.trip_uid], x[RC.date], x[RC.route], x[RC.dir], x[RC.bus], t[j], (p[j] / 100).toFixed(2), v[j]]); });
     download('njt_run_pings.csv', csv(['trip_uid', 'date', 'route', 'dir', 'bus', 'elapsed_s', 'pos_mi', 'mph'], rows)); };
+
+  // ================= per-chart CSV export (whatever is currently plotted) =================
+  const CD_NAMES = { cOtp: ['n'], cDaily: ['n'], cTT: [], cBA: ['trips', 'boardings', 'alightings'], cSotp: ['n_tp', 'median_dev_min', 'route'], cStopPie: [],
+    cSelRoute: ['n', 'mean_min', 'p90_min'], cSelHour: ['n'], cCorrTT: ['n'], cProf: [], cSlow: ['n', 'miles', 'median_s', 'mph'], cCorrHist: [],
+    cHeatNB: ['n', 'median_s', 'mph', 'min_per_mi', 'p90_s'], cHeatSB: ['n', 'median_s', 'mph', 'min_per_mi', 'p90_s'], cRunNB: ['elapsed_min'], cRunSB: ['elapsed_min'] };
+  function exportChart(id) {
+    const gd = $(id); if (!gd || !gd.data || !gd.data.length) return alert('Nothing plotted.');
+    const axT = a => (gd.layout && gd.layout[a] && gd.layout[a].title && gd.layout[a].title.text) ? gd.layout[a].title.text.replace(/\s*\(.*$/, '').trim() : a;
+    const cdn = CD_NAMES[id] || [], rows = []; let cols = null;
+    gd.data.forEach(tr => {
+      if (tr.hoverinfo === 'skip') return;   // IQR bands, axis dummies
+      if (tr.type === 'heatmap') {
+        cols = ['row', axT('xaxis'), 'value', ...cdn];
+        tr.y.forEach((yl, i) => tr.x.forEach((xv, j) => { const z = tr.z[i][j]; if (z == null) return; rows.push([yl, xv, z, ...((tr.customdata && tr.customdata[i][j]) || [])]); }));
+      } else if (tr.type === 'pie') {
+        cols = ['label', 'value']; tr.labels.forEach((l, i) => rows.push([l, tr.values[i]]));
+      } else if (tr.type === 'histogram') {
+        cols = ['series', 'value']; (tr.x || []).forEach(v => { if (v != null) rows.push([tr.name || '', v]); });
+      } else {
+        const xs = tr.x || [], ys = tr.y || [], n = Math.max(xs.length, ys.length), hasText = Array.isArray(tr.text);
+        cols = ['series', axT('xaxis'), axT('yaxis'), ...(hasText ? ['label'] : []), ...cdn];
+        for (let i = 0; i < n; i++) { if (xs[i] == null || ys[i] == null) continue;
+          const cd = tr.customdata ? (Array.isArray(tr.customdata[i]) ? tr.customdata[i] : [tr.customdata[i]]) : [];
+          rows.push([tr.name || '', xs[i], ys[i], ...(hasText ? [tr.text[i]] : []), ...cd]); }
+      }
+    });
+    if (!rows.length) return alert('Nothing plotted.');
+    download(`njt_${id.replace(/^c/, '').toLowerCase()}_${tag(state())}.csv`, csv(cols, rows));
+  }
+  const TABLE_DL = { tStops: 'dlStops', tSegs: 'dlSegs', tSel: 'dlSelSummary', tRuns: 'dlRuns' };
+  function addDownloadButtons() {
+    document.querySelectorAll('.chart, table, #cStopPie').forEach(el => {
+      if (!el.id) return;
+      const wrap = el.parentElement && (el.parentElement.classList.contains('chartwrap') || el.parentElement.classList.contains('tablewrap')) ? el.parentElement : el;
+      let h = wrap.previousElementSibling; while (h && h.tagName !== 'H2') h = h.previousElementSibling;
+      if (!h) { const p = el.closest('.panel'); h = p && p.querySelector('h2'); }
+      if (!h || h.querySelector(`[data-dl="${el.id}"]`)) return;
+      const b = document.createElement('button'); b.className = 'dlbtn'; b.dataset.dl = el.id;
+      b.textContent = '⬇ ' + (el.dataset.dl ? el.dataset.dl + ' ' : '') + 'CSV'; b.title = 'Download the data behind this ' + (el.tagName === 'TABLE' ? 'table' : 'chart');
+      b.onclick = () => { if (el.tagName === 'TABLE') $(TABLE_DL[el.id]).click(); else exportChart(el.id); };
+      h.appendChild(b);
+    });
+  }
+  $('cHeatNB').dataset.dl = 'NB'; $('cHeatSB').dataset.dl = 'SB';
+  addDownloadButtons();
 
   // ================= downloads =================
   function csv(cols, rows) { const esc = v => v == null ? '' : (/[",\n]/.test(String(v)) ? '"' + String(v).replace(/"/g, '""') + '"' : String(v)); return [cols.join(','), ...rows.map(r => r.map(esc).join(','))].join('\n'); }

@@ -94,7 +94,8 @@ cumulative time along the timepoint chain, slowest segments), and **Run speed
 profiles** (speed vs. mile along US-9 for individual runs of a route, NB and
 SB, with stops marked and a direction-of-travel arrow; pick date, number of
 runs, colouring; download runs and their pings). Every chart has a ? icon
-explaining what it shows and how it is computed.
+explaining what it shows and how it is computed, and a CSV button that
+downloads exactly the data plotted (including hover fields).
 
 Note: the AVL timestamps are UTC; `njt_ingest.py` converts them to local time
 so they line up with the APC clock.
