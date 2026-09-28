@@ -128,7 +128,7 @@
         <button id="dlStops">Stops CSV (filtered)</button>
         <button id="dlTrips">Trips CSV (filtered)</button>
         <button id="dlPings">AVL ping grid CSV</button>
-        <button id="dlLoad">Load profile CSV</button>
+        <button id="dlLoad">Boardings / alightings by stop CSV</button>
       </div>
 
       <div class="tabonly corr" id="drawerCorr">
@@ -177,8 +177,16 @@
           <div id="stopDetail" style="flex:1;min-width:200px;font-size:12px;line-height:1.6;color:var(--text-2)"></div>
         </div>
       </div>
-      <div class="panel"><h2>Load profile <span id="loadNote"></span></h2>
-        <div class="chartwrap"><div id="cLoad" class="chart"></div><div class="msg" id="cLoadMsg"></div></div></div>
+      <div class="panel"><h2>Boardings &amp; alightings by stop <span id="baNote"></span></h2>
+        <div class="btnrow" style="margin:0 0 6px">
+          <select id="fBAMetric" style="font:inherit;font-size:12px;padding:4px 6px;border:1px solid var(--border);border-radius:6px;background:var(--surface)">
+            <option value="total">Totals over the period</option><option value="per_trip">Average per trip</option>
+          </select>
+          <select id="fBAScope" style="font:inherit;font-size:12px;padding:4px 6px;border:1px solid var(--border);border-radius:6px;background:var(--surface)">
+            <option value="corridor">Corridor stops, ordered along US-9</option><option value="seq">All stops, by stop sequence (single route)</option>
+          </select>
+        </div>
+        <div class="chartwrap"><div id="cBA" class="chart" style="height:320px"></div><div class="msg" id="cBAMsg"></div></div></div>
       <div class="panel"><h2>On-time / early / late by hour <span>(timepoints)</span></h2><div id="cOtp" class="chart"></div></div>
       <div class="panel"><h2>Daily on-time share <span>(timepoint arrivals, weighted)</span></h2><div id="cDaily" class="chart" style="height:200px"></div></div>
       <div class="panel"><h2>Trip travel time <span>(observed vs scheduled, first to last timepoint)</span></h2><div id="cTT" class="chart" style="height:200px"></div></div>
@@ -301,7 +309,7 @@ const DATA = /*__DATA__*/null;
   }
   $('btnFilters').onclick = () => setDrawer(!drawerOpen);
   $('mapcol').addEventListener('transitionend', () => { map.invalidateSize(); map2.invalidateSize(); });
-  function resizeCharts() { ['cStopPie', 'cLoad', 'cOtp', 'cDaily', 'cTT', 'cCorrTT', 'cProf', 'cSlow', 'cCorrHist', 'cSelRoute', 'cSelHour', 'cHeatNB', 'cHeatSB'].forEach(id => { const el = $(id); if (el && el.offsetParent) { try { Plotly.Plots.resize(el); } catch (e) {} } }); }
+  function resizeCharts() { ['cStopPie', 'cBA', 'cOtp', 'cDaily', 'cTT', 'cCorrTT', 'cProf', 'cSlow', 'cCorrHist', 'cSelRoute', 'cSelHour', 'cHeatNB', 'cHeatSB'].forEach(id => { const el = $(id); if (el && el.offsetParent) { try { Plotly.Plots.resize(el); } catch (e) {} } }); }
   function setTab(t) {
     activeTab = t;
     document.querySelectorAll('.tabs button').forEach(b => b.classList.toggle('active', b.dataset.tab === t));
@@ -374,8 +382,9 @@ const DATA = /*__DATA__*/null;
   let selStop = null;   // [route, direction, stop_id]
   function otpParts(x) { const n = x[SC.n_tp]; return [['Early', Math.round((x[SC.early] || 0) * n), OTP_COLORS.early], ['On time', Math.round((x[SC.ontime] || 0) * n), OTP_COLORS.ontime], ['Late', Math.round((x[SC.late] || 0) * n), OTP_COLORS.late]]; }
   function drawStopPanel(x) {
-    const el = $('cStopPie');
-    if (!x) { Plotly.purge(el); $('stopNote').textContent = 'click a stop on the map'; $('stopDetail').innerHTML = ''; return; }
+    const el = $('cStopPie'), body = $('stopPanel').lastElementChild;
+    if (!x) { Plotly.purge(el); $('stopNote').textContent = 'click a stop on the map to see its on-time pie and details'; $('stopDetail').innerHTML = ''; body.style.display = 'none'; return; }
+    body.style.display = 'flex';
     const isTp = x[SC.n_tp] > 0;
     $('stopNote').textContent = `${x[SC.stop_desc]} · route ${x[SC.route]} ${x[SC.direction]} · ${selText(fDay)}, ${selText(fPeriod)}`;
     if (isTp) {
@@ -418,6 +427,7 @@ const DATA = /*__DATA__*/null;
     }
     // keep the selected stop's panel in sync with the current filters
     if (selStop) { const x = stops.find(y => y[SC.route] === selStop[0] && y[SC.direction] === selStop[1] && y[SC.stop_id] === selStop[2]); drawStopPanel(x || null); if (!x) $('stopNote').textContent = 'selected stop is not in the current filter'; }
+    else drawStopPanel(null);
     const pingNote = pingLayer(s, gPings, map, $('lPings').checked);
     legendHtml.perf = sc.legend + `<span>size = boardings/trip</span><span><i class="dot tp"></i>timepoint</span><span><i class="dot" style="background:${C.s1}"></i>Inbound <i class="dot" style="background:${C.s2}"></i>Outbound</span>` +
       ($('lPings').checked ? makeScale('ping_mph', []).legend : '');
@@ -434,30 +444,58 @@ const DATA = /*__DATA__*/null;
   function showMsg(id, text) { const m = $(id); m.textContent = text || ''; m.style.display = text ? 'flex' : 'none'; }
   function kpiHtml(list) { return list.map(([l, v]) => `<div class="kpi"><div class="v">${v}</div><div class="l">${l}</div></div>`).join(''); }
 
-  let currentLoad = null;
-  function drawLoad(s) {
-    const el = $('cLoad');
-    const fail = text => { Plotly.react(el, [], deep(base), cfg); showMsg('cLoadMsg', text); $('loadNote').textContent = ''; currentLoad = null; };
-    if (s.route === 'all') return fail('Select a single route to see its load profile.');
-    const dir = s.dir === 'all' ? 'Inbound' : s.dir;
-    let cands = DATA.load.filter(l => l.r === +s.route && l.d === dir && l.dt === s.day && l.pk === s.period), fallback = '';
-    if (!cands.length) { cands = DATA.load.filter(l => l.r === +s.route && l.d === dir && l.dt === 'all' && l.pk === 'all'); fallback = ' (no pattern with 20+ trips for this period; showing all days / all day)'; }
-    if (!cands.length) return fail('No pattern with 20+ trips for this selection.');
-    showMsg('cLoadMsg', '');
-    const L_ = cands.reduce((a, b) => a.trips >= b.trips ? a : b); currentLoad = L_;
-    const x = L_.rows.map(r => r[0]), names = L_.rows.map(r => r[1]);
-    const traces = [
-      { type: 'bar', x, y: L_.rows.map(r => r[2]), name: 'Avg boardings', marker: { color: C.s1 }, text: names, hovertemplate: '%{text}<br>on %{y:.1f}<extra></extra>' },
-      { type: 'bar', x, y: L_.rows.map(r => -r[3]), name: 'Avg alightings', marker: { color: C.s2 }, text: names, hovertemplate: '%{text}<br>off %{y:.1f}<extra></extra>' },
-      { type: 'scatter', mode: 'lines', x, y: L_.rows.map(r => r[5]), name: 'p90 load', line: { color: C.s1, width: 1, dash: 'dot' }, hovertemplate: 'p90 %{y:.0f}<extra></extra>' },
-      { type: 'scatter', mode: 'lines', x, y: L_.rows.map(r => r[4]), name: 'Mean load after stop', line: { color: C.text, width: 2 }, hovertemplate: 'load %{y:.1f}<extra></extra>' },
-    ];
-    const lay = deep(base); lay.barmode = 'relative'; lay.xaxis.title = { text: 'Stop sequence', font: { size: 10 } }; lay.yaxis.title = { text: 'Passengers', font: { size: 10 } };
-    lay.shapes = [{ type: 'line', x0: x[0], x1: x[x.length - 1], y0: M.seats, y1: M.seats, line: { color: C.text2, width: 1, dash: 'dash' } }];
-    lay.annotations = [{ x: x[0], y: M.seats, text: `seats ${M.seats}`, showarrow: false, xanchor: 'left', yanchor: 'bottom', font: { size: 10, color: C.text2 } }];
-    Plotly.react(el, traces, lay, cfg);
-    $('loadNote').textContent = `route ${L_.r} ${L_.d}, pattern ${L_.p}, ${L_.trips} trips (${s.dir === 'all' ? 'showing Inbound; ' : ''}${selText(fDay)}, ${selText(fPeriod)})${fallback}`;
+  // ---- boardings & alightings by stop, colour = route
+  const ROUTE_COLOR = Object.fromEntries(DATA.routes.map((r, i) => [r.r, [C.s1, C.s2, C.s3, C.s4, C.s5, '#008300', '#4a3aa7', '#e34948'][i % 8]]));
+  const CLOCS = (DATA.corridor && DATA.corridor.locs) || [];
+  function nearestLoc(lat, lon) {   // corridor location within ~150 ft of a stop, else null
+    let best = null, bd = 0.03;
+    for (const l of CLOCS) { const d = Math.hypot((l[2] - lat) * 69.05, (l[3] - lon) * 52.7); if (d < bd) { bd = d; best = l; } }
+    return best;
   }
+  let baRows = [];
+  function drawBA(s) {
+    const el = $('cBA'), metric = $('fBAMetric').value, scope = $('fBAScope').value;
+    const dir = s.dir === 'all' ? 'Inbound' : s.dir;
+    const stops = filteredStops({ ...s, dir });
+    const fail = text => { Plotly.react(el, [], deep(base), cfg); showMsg('cBAMsg', text); $('baNote').textContent = ''; baRows = []; };
+    if (!stops.length) return fail('No stops for this selection.');
+    let groups = {}, order = [], note = '';
+    if (scope === 'seq') {
+      if (s.route === 'all') return fail('Stop-sequence view needs a single route; use the corridor view for all routes.');
+      stops.forEach(x => { const k = x[SC.stop_id]; groups[k] = groups[k] || { label: x[SC.stop_desc], seq: x[SC.seq], rows: [] }; groups[k].rows.push(x); });
+      order = Object.keys(groups).sort((a, b) => groups[a].seq - groups[b].seq); note = `route ${s.route} ${dir}, by stop sequence`;
+    } else {
+      stops.forEach(x => { const l = nearestLoc(x[SC.lat], x[SC.lon]); if (!l) return; const k = l[0]; groups[k] = groups[k] || { label: l[1], pos: l[4], rows: [] }; groups[k].rows.push(x); });
+      order = Object.keys(groups).sort((a, b) => dir === 'Inbound' ? groups[a].pos - groups[b].pos : groups[b].pos - groups[a].pos);
+      note = `${s.route === 'all' ? 'all routes' : 'route ' + s.route}, ${dir === 'Inbound' ? 'northbound' : 'southbound'} along US-9 (corridor stops only)`;
+    }
+    order = order.filter(k => groups[k].rows.some(x => (x[SC.boardings] || 0) + (x[SC.alightings] || 0) > 0));   // drop timepoint pseudo-stops with no ridership
+    if (!order.length) return fail('No corridor stops for this selection.');
+    showMsg('cBAMsg', '');
+    const routes = [...new Set(stops.map(x => x[SC.route]))].sort((a, b) => a - b);
+    const labels = order.map(k => groups[k].label.replace(/PARK\/RIDE/g, 'P&R').slice(0, 26));
+    const val = (x, col) => metric === 'per_trip' ? x[col] / x[SC.trips] : x[col];
+    const traces = []; baRows = [];
+    routes.forEach(rt => {
+      const on = [], off = [], cd = [];
+      order.forEach(k => { const xs = groups[k].rows.filter(x => x[SC.route] === rt);
+        const b = xs.reduce((a, x) => a + val(x, SC.boardings), 0), al = xs.reduce((a, x) => a + val(x, SC.alightings), 0), tr = xs.reduce((a, x) => a + x[SC.trips], 0);
+        on.push(b || null); off.push(al ? -al : null); cd.push([tr, b, al]);
+        if (xs.length) baRows.push([groups[k].label, rt, dir, tr, xs.reduce((a, x) => a + x[SC.boardings], 0), xs.reduce((a, x) => a + x[SC.alightings], 0)]); });
+      const f = metric === 'per_trip' ? '%{customdata[1]:.1f}' : '%{customdata[1]:,.0f}', g = metric === 'per_trip' ? '%{customdata[2]:.1f}' : '%{customdata[2]:,.0f}';
+      traces.push({ type: 'bar', orientation: 'h', y: labels, x: on, name: `Route ${rt}`, legendgroup: rt, marker: { color: ROUTE_COLOR[rt] }, customdata: cd, hovertemplate: '%{y}<br>Route ' + rt + ' boardings ' + f + ' (%{customdata[0]} trips)<extra></extra>' });
+      traces.push({ type: 'bar', orientation: 'h', y: labels, x: off, name: `Route ${rt} alightings`, legendgroup: rt, showlegend: false, marker: { color: ROUTE_COLOR[rt], opacity: 0.55, pattern: { shape: '/', fgcolor: '#ffffff', bgcolor: ROUTE_COLOR[rt], size: 4, solidity: 0.35 } }, customdata: cd, hovertemplate: '%{y}<br>Route ' + rt + ' alightings ' + g + '<extra></extra>' });
+    });
+    const lay = deep(base); lay.barmode = 'relative'; lay.margin = { l: 200, r: 10, t: 30, b: 34 }; lay.hovermode = 'closest';
+    lay.yaxis = { autorange: 'reversed', tickfont: { size: 9 }, automargin: true };
+    lay.xaxis.title = { text: metric === 'per_trip' ? 'Passengers per trip (right = boardings, left = alightings)' : 'Passengers (right = boardings, left = alightings)', font: { size: 10 } };
+    lay.xaxis.tickformat = ','; lay.xaxis.zeroline = true; lay.xaxis.zerolinecolor = C.text2;
+    lay.legend = { orientation: 'h', y: 1.02, yanchor: 'bottom', x: 0, font: { size: 10 } };
+    el.style.height = Math.max(220, Math.min(1600, 70 + labels.length * 14)) + 'px';
+    Plotly.react(el, traces, lay, cfg);
+    $('baNote').textContent = `${note} · ${selText(fDay)}, ${selText(fPeriod)} · solid = boardings, hatched = alightings${s.dir === 'all' ? ' · showing Inbound; pick a direction to switch' : ''}`;
+  }
+  ['fBAMetric', 'fBAScope'].forEach(id => $(id).addEventListener('change', () => drawBA(state())));
   function drawOtp(s) {
     const rows = DATA.otp_hour.filter(x => (s.route === 'all' || x[0] === +s.route) && (s.dir === 'all' || x[1] === s.dir) && x[2] === s.day);
     const agg = {}; rows.forEach(x => { const h = x[3]; agg[h] = agg[h] || { n: 0, on: 0, e: 0, l: 0 }; agg[h].n += x[4]; agg[h].on += x[5] * x[4]; agg[h].e += x[6] * x[4]; agg[h].l += x[7] * x[4]; });
@@ -841,8 +879,8 @@ const DATA = /*__DATA__*/null;
   $('dlTrips').onclick = () => { const s = state(); download(`njt_trips_${tag(s)}.csv`, csv(DATA.trip_cols, filteredTrips(s))); };
   $('dlPings').onclick = () => { const s = state(); const key = s.day === 'weekend' ? 'weekend' : (s.period === 'all' ? 'all' : s.period), ki = PK[key];
     download(`njt_ping_grid_${key}.csv`, csv(['lat', 'lon', 'slice', 'pings', 'vehicles', 'median_moving_mph', 'stopped_share'], DATA.pings.filter(p => p[ki]).map(p => [p[0], p[1], key, ...p[ki]]))); };
-  $('dlLoad').onclick = () => { if (!currentLoad) return alert('Select a single route first.'); const L_ = currentLoad;
-    download(`njt_load_r${L_.r}_${L_.d}_p${L_.p}_${L_.dt}_${L_.pk}.csv`, csv(['stop_seq', 'stop_desc', 'mean_boardings', 'mean_alightings', 'mean_load', 'p90_load'], L_.rows)); };
+  $('dlLoad').onclick = () => { if (!baRows.length) return alert('No stop data in the chart.'); const s = state();
+    download(`njt_stop_boardings_alightings_${tag(s)}.csv`, csv(['stop', 'route', 'direction', 'trips', 'boardings', 'alightings'], baRows)); };
   $('dlSegs').onclick = () => { const s = state(); download(`njt_us9_segments_${tag(s)}.csv`, csv(SEG_TABLE_COLS, segTableRows)); };
   $('dlCorrTrips').onclick = () => { const s = state(); download(`njt_us9_trips_${tag(s)}_min${s.minmi}mi.csv`, csv(CR.trip_cols || [], filteredCorrTrips(s))); };
   $('dlProfile').onclick = () => { if (!currentProf.length) return alert('No profile for this selection.'); download(`njt_us9_profile.csv`, csv(CR.prof_cols, currentProf)); };
@@ -890,7 +928,7 @@ const DATA = /*__DATA__*/null;
   // ================= refresh =================
   function refresh() {
     const s = state(), stops = filteredStops(s), trips = filteredTrips(s);
-    drawKpis(s, trips, stops); drawMap(s, stops); drawLoad(s); drawOtp(s); drawDaily(s); drawTT(trips);
+    drawKpis(s, trips, stops); drawMap(s, stops); drawBA(s); drawOtp(s); drawDaily(s); drawTT(trips);
     makeTable('tStops', 'tableNote', TCOLS, SC, stops, stopSort, 600, 'route-direction-stop rows');
     if (CR.locs) {
       const segs = filteredSegs(s), ctrips = filteredCorrTrips(s);

@@ -83,7 +83,8 @@ python scripts/python/njt_build_dashboard.py   # -> outputs/reports/njt_mar2025/
 The dashboard is a full-screen map (60%) with a scrollable chart column
 (40%). The **Filters** button at the top left slides out a 20% drawer and
 shrinks the map to 40%. Two tabs: **Performance & ridership** (OTP, stop
-performance, load profiles, AVL pings) and **US-9 corridor travel times**
+performance, boardings / alightings by stop coloured by route, on-time pie
+per clicked stop, AVL pings) and **US-9 corridor travel times**
 (stop-to-stop segment map and table, corridor travel time by entry hour,
 cumulative time along the timepoint chain, slowest segments).
 
