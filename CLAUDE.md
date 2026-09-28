@@ -1,0 +1,20 @@
+# Traffic-Scripts
+
+Python scripts for traffic data manipulation. Code is committed; data is not.
+
+## Where things go
+- `scripts/python/` — .py scripts. `scripts/sql/` — .sql. `scripts/notebooks/` — .ipynb.
+- `html/` — .html files that should be versioned (dashboards, templates).
+- `data/` — local input data, git-ignored. `raw/` is read-only source data,
+  `processed/` is script output, `external/` is reference data.
+- `outputs/` — generated figures/reports, git-ignored.
+- `docs/` — notes and data dictionaries.
+
+## Rules
+- Never commit data files. `.gitignore` already blocks `data/` and common
+  data extensions repo-wide; do not weaken it.
+- Build file paths from `scripts/python/paths.py`, not from the CWD or
+  hard-coded absolute paths.
+- Scripts read from `data/raw` or `data/external` and write to
+  `data/processed` or `outputs/`. Do not overwrite files in `data/raw`.
+- Use pandas for tabular work; prefer parquet over CSV for intermediate files.
