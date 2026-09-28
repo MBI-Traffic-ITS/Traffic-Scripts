@@ -1,7 +1,7 @@
 # Traffic-Scripts
 
-Scripts for manipulating, cleaning, and summarizing traffic data.
-Code is versioned here; data stays local and is ignored by git.
+Scripts for manipulating, cleaning, and summarizing traffic and transit data.
+Code is versioned here; data and generated outputs stay local and are ignored by git.
 
 ## Layout
 
@@ -13,29 +13,16 @@ Traffic-Scripts/
 │   └── notebooks/   # .ipynb exploratory notebooks
 ├── html/            # .html pages, dashboards, report templates
 ├── data/            # local only, ignored by git (see data/README.md)
-│   ├── raw/
-│   ├── external/
-│   └── processed/
+│   ├── raw/         # source files as received, read-only
+│   ├── external/    # reference data (GIS layers, lookups)
+│   └── processed/   # parquet/CSV produced by scripts, safe to regenerate
 ├── outputs/         # generated figures and reports, ignored by git
 │   ├── figures/
 │   └── reports/
-├── docs/            # notes, data dictionaries, method write-ups
+├── docs/            # dataset notes, data dictionaries, method write-ups
 ├── requirements.txt
 └── .gitignore
 ```
-
-## Conventions
-
-- Put new Python scripts in `scripts/python/`. Name them by what they do,
-  e.g. `aggregate_hourly_volumes.py`.
-- Scripts should read from `data/` and write to `data/processed/` or
-  `outputs/`. Resolve paths relative to the repo root (see `scripts/python/paths.py`),
-  not the current working directory.
-- HTML files (Plotly/Folium exports, dashboards, templates) go in `html/`.
-  Large generated HTML that is not meant to be versioned goes in `outputs/reports/`.
-- Data files are never committed. Common data extensions (`.csv`, `.xlsx`,
-  `.parquet`, shapefiles, etc.) are ignored everywhere in the repo.
-  Use `git add -f` for a small test fixture if one is truly needed.
 
 ## Setup
 
@@ -45,16 +32,56 @@ python -m venv .venv
 pip install -r requirements.txt
 ```
 
-## NJ Transit bus data (spring 2025)
+Run every script from the repo root, e.g. `python scripts/python/njt_ingest.py`.
 
-Raw files live in `data/raw/NJ Transit Bus Data/Mar 2025/` (not committed).
-Run in order from the repo root:
+## Scripts
+
+| Script | Purpose |
+|---|---|
+| `scripts/python/paths.py` | Repo-relative path constants (`DATA_RAW`, `DATA_PROCESSED`, `OUTPUTS_FIGURES`, ...). Import this instead of hard-coding paths. |
+| `scripts/python/viz_style.py` | Shared matplotlib palette and axis styling. All charts import it. |
+| `scripts/python/njt_ingest.py` | Convert the NJ Transit raw Excel/CSV files to parquet. Run once per new data drop. |
+| `scripts/python/njt_explore_apc.py` | Boarding/alighting analysis: trip travel times, dwell, load profiles, schedule deviation, charts. |
+| `scripts/python/njt_explore_avl.py` | AVL GPS ping analysis: speeds, ping intervals, corridor speed maps, overlap with APC trips. |
+
+## Datasets
+
+### NJ Transit bus APC + AVL, 31 Mar - 31 May 2025
+
+Raw files (not committed) live in `data/raw/NJ Transit Bus Data/Mar 2025/`:
+
+- `Boading and Alitghting Data.xlsx` - stop-level passenger counts with scheduled
+  and actual times, 8 routes (mostly route 139 Lakewood - New York).
+- `AVL_TSP_Study.csv` - 30-second GPS pings clipped to the US-9 corridor
+  between Howell and Marlboro, for the transit signal priority study.
+
+Pipeline, in order:
 
 ```powershell
-python scripts/python/njt_ingest.py          # xlsx/csv -> data/processed/njt_mar2025/*.parquet
-python scripts/python/njt_explore_apc.py     # boarding/alighting, travel times, charts
-python scripts/python/njt_explore_avl.py     # GPS pings, speeds, maps, APC overlap
+python scripts/python/njt_ingest.py          # raw -> data/processed/njt_mar2025/{apc,avl}.parquet
+python scripts/python/njt_explore_apc.py     # -> apc_trips.parquet, apc_segments.parquet, charts, CSVs
+python scripts/python/njt_explore_avl.py     # -> avl_clean.parquet, charts, CSVs
 ```
 
-Findings and column notes: [docs/njt_mar2025_data_notes.md](docs/njt_mar2025_data_notes.md).
-Charts go to `outputs/figures/njt_mar2025/`, summary CSVs to `outputs/reports/njt_mar2025/`.
+Outputs land in `outputs/figures/njt_mar2025/` (PNG charts) and
+`outputs/reports/njt_mar2025/` (summary CSVs).
+
+Column definitions, data-quality flags, key numbers, and suggested next steps:
+[docs/njt_mar2025_data_notes.md](docs/njt_mar2025_data_notes.md).
+
+## Conventions
+
+- New Python scripts go in `scripts/python/`, named by what they do
+  (e.g. `aggregate_hourly_volumes.py`). Prefix scripts with a dataset tag
+  when they are dataset-specific (`njt_`).
+- Read from `data/raw/` or `data/external/`; write to `data/processed/` or
+  `outputs/`. Never modify files in `data/raw/`.
+- Prefer parquet for intermediate tables; it loads in seconds where the raw
+  Excel takes minutes.
+- Charts use `viz_style.py`: fixed categorical palette, one y-axis per chart,
+  legend whenever there are two or more series.
+- HTML files meant to be versioned (dashboards, templates) go in `html/`.
+  Generated HTML reports go in `outputs/reports/`.
+- Data files are never committed. Common data extensions (`.csv`, `.xlsx`,
+  `.parquet`, shapefiles, archives) are ignored everywhere in the repo.
+  Use `git add -f` only for a tiny test fixture.
