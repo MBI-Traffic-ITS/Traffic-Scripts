@@ -38,3 +38,6 @@ Python scripts for traffic data manipulation. Code is committed; data is not.
 - Roadway: `njt_us9_road.py` builds `data/external/us9_road.geojson` from OSM
   (force-added to git; small). All corridor positions are miles along its NB
   line. Rebuild order: us9_road -> corridor -> corridor_pings -> build_dashboard.
+- AVL `HEADERTIME` is UTC; `njt_ingest.py` converts to America/New_York. Never
+  join APC and AVL on raw AVL time. Run profiles: `njt_run_profiles.py` after
+  `njt_corridor_pings.py`; dashboard tab 3 embeds all runs (~21 MB page).

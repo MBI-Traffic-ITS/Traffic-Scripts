@@ -49,6 +49,7 @@ Run every script from the repo root, e.g. `python scripts/python/njt_ingest.py`.
 | `scripts/python/njt_corridor_geo.py` | Corridor geometry: loads the roadway, snaps points to the nearer carriageway, positions everything on a reference chainage (miles along the NB line). Falls back to a coarse timepoint centreline if the road file is missing. |
 | `scripts/python/njt_corridor.py` | US-9 corridor (Lakewood to Old Bridge): stop-to-stop segment times, corridor traversal times, cumulative timepoint profiles. Charts + CSVs. |
 | `scripts/python/njt_corridor_pings.py` | Snaps AVL pings to the US-9 roadway (within 200 ft), derives direction from movement along the road, and summarises pings per stop-to-stop link and per 0.05 mi road bin. |
+| `scripts/python/njt_run_profiles.py` | Joins each corridor trip to its bus's snapped AVL pings (vehicle id + trip time window) to produce per-run speed-vs-mile traces for the dashboard's run-profile tab. |
 | `scripts/python/njt_export_selection.py` | Takes a `selection.json` downloaded from the dashboard and writes per-trip segment times, per-route summaries, trip totals and **raw AVL pings** for that selection. |
 | `scripts/python/njt_build_dashboard.py` | Injects metrics, corridor tables, per-trip segment times and an AVL ping grid into `html/njt_dashboard_template.html` and writes the self-contained dashboard. |
 
@@ -77,6 +78,7 @@ python scripts/python/njt_performance.py       # -> perf_*.csv/png, perf_{trips,
 python scripts/python/njt_us9_road.py          # -> data/external/us9_road.geojson (needs internet once; already committed)
 python scripts/python/njt_corridor.py          # -> corr_*.csv/png, corr_{locs,segments,seg_agg,trips,profile}.parquet
 python scripts/python/njt_corridor_pings.py    # -> corr_pings.parquet, corr_link_pings.parquet/csv, corr_road_bins.parquet
+python scripts/python/njt_run_profiles.py      # -> corr_runs.parquet, corr_run_pings.parquet, corr_runs.csv
 python scripts/python/njt_build_dashboard.py   # -> outputs/reports/njt_mar2025/njt_dashboard.html
 ```
 
@@ -87,8 +89,14 @@ performance, boardings / alightings by stop coloured by route, stop on-time
 bars, on-time pie per clicked stop, AVL pings; a 'US-9 corridor stops only'
 filter drops the New York / Jersey City / Philadelphia ends) and **US-9 corridor travel times**
 (stop-to-stop segment map and table, corridor travel time by entry hour,
-cumulative time along the timepoint chain, slowest segments). Every chart
-has a ? icon explaining what it shows and how it is computed.
+cumulative time along the timepoint chain, slowest segments), and **Run speed
+profiles** (speed vs. mile along US-9 for individual runs of a route, NB and
+SB, with stops marked and a direction-of-travel arrow; pick date, number of
+runs, colouring; download runs and their pings). Every chart has a ? icon
+explaining what it shows and how it is computed.
+
+Note: the AVL timestamps are UTC; `njt_ingest.py` converts them to local time
+so they line up with the APC clock.
 
 **Segment selection** (corridor tab, modelled on BusExplorer): click segments
 on the map, or switch to span mode and click two stops. The page computes,

@@ -95,6 +95,11 @@ def ingest_avl() -> None:
                             "messagetype": "msg_type", "vehicleid": "vehicle",
                             "latitude": "lat", "longitude": "lon"})
     df["vehicle"] = pd.to_numeric(df["vehicle"], errors="coerce").astype("Int64")
+    # HEADERTIME is UTC (verified: APC trip windows match the pings only with a
+    # +4 h shift, and the quietest ping hours are 05-07 UTC = 1-3 AM local).
+    # Convert to local New York time so it lines up with the APC clock.
+    df["ts_utc"] = df["ts"]
+    df["ts"] = df["ts"].dt.tz_localize("UTC").dt.tz_convert("America/New_York").dt.tz_localize(None)
     df = df.sort_values(["vehicle", "ts", "msg_id"]).reset_index(drop=True)
     df.to_parquet(OUT_DIR / "avl.parquet", index=False)
     print(f"AVL written -> {OUT_DIR/'avl.parquet'} ({time.time()-t:.0f}s)", flush=True)

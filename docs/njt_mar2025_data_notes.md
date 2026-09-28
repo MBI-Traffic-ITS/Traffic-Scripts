@@ -99,6 +99,12 @@ stop_seq, boardings, alightings, lat, lon`
   I-195 / Garden State Parkway diagonal. Vehicles vanish when they leave the box,
   which is why per-vehicle gaps can be days long. Treat gaps > 2 min as a new
   segment.
+- **`HEADERTIME` is UTC, not local time.** Joining APC trip windows to pings
+  only works with a +4 h shift (99% of trips match, median 104 pings per
+  run, vs 28% unshifted), and the quietest ping hours are 05-07 UTC = 1-3 AM
+  local. `njt_ingest.py` converts to America/New_York (`ts`) and keeps the
+  original as `ts_utc`. Every AVL hour-of-day figure is local time from
+  that point on.
 - `msg_type` 1 is 97% of rows (periodic location). Types 2-11 are event
   messages (door, stop, etc.); their meaning needs the vendor spec.
 - **`speed` is reported in km/h** (verified by regressing on GPS-derived

@@ -102,6 +102,7 @@
   <nav class="tabs">
     <button data-tab="perf" class="active">Performance &amp; ridership</button>
     <button data-tab="corr">US-9 corridor travel times</button>
+    <button data-tab="runs">Run speed profiles</button>
   </nav>
   <span id="subtitle" class="sub">Loading…</span>
 </header>
@@ -163,12 +164,26 @@
         <button id="dlSelJson">Selection JSON (raw pings via script)</button>
         <span class="selhint">Raw pings: <code>python scripts/python/njt_export_selection.py selection.json</code></span>
       </div>
+
+      <div class="tabonly runs" id="drawerRuns">
+        <h3>Runs</h3>
+        <label>Date <select id="fRunDate"><option value="all">All dates</option></select></label>
+        <label>Max runs per direction <select id="fRunMax"><option value="10">10</option><option value="25" selected>25</option><option value="50">50</option><option value="100">100</option><option value="0">All</option></select></label>
+        <label>Colour runs by <select id="fRunColor"><option value="run">Each run distinct</option><option value="hour">Entry hour (period)</option><option value="date">Date</option><option value="bus">Bus</option></select></label>
+        <label>Stop labels <select id="fRunLabels"><option value="tp">Timepoints</option><option value="all">All corridor stops</option><option value="none">None</option></select></label>
+        <label class="chk"><input type="checkbox" id="lRunMedian" checked> Median profile (bold)</label>
+        <label class="chk"><input type="checkbox" id="lRunMapPts" checked> Show run pings on map</label>
+        <h3>Download</h3>
+        <button id="dlRuns">Displayed runs CSV</button>
+        <button id="dlRunPts">Displayed run pings CSV (mile, mph, elapsed)</button>
+      </div>
     </div>
   </aside>
 
   <section class="mapcol" id="mapcol">
     <div id="map" class="map show"></div>
     <div id="map2" class="map"></div>
+    <div id="map3" class="map"></div>
     <div class="mapover mapnote" id="mapNote"></div>
     <button class="mapbtn" id="fitSel">Fit to selection</button>
     <div class="mapover maplegend" id="mapLegend"></div>
@@ -243,6 +258,17 @@
       <div class="panel"><h2>Segment table <span id="segTableNote"></span><i class="help" data-help="Every stop-to-stop link shown on the map for the current filters: distance, observations, median / p25 / p75 / p90 seconds, mph, minutes per mile, and the median dwell at the arrival stop. Segment time is departure at one stop to arrival at the next.">?</i></h2>
         <div class="tablewrap"><table id="tSegs"><thead></thead><tbody></tbody></table></div></div>
     </div>
+
+    <div id="pane-runs" class="pane">
+      <div class="note" id="runsNote"></div>
+      <div class="kpis" id="kpis4"></div>
+      <div class="panel"><h2>Northbound runs <span id="runNBNote"></span><i class="help" data-help="Each thin line is one bus run: its reported speed (mph) at every AVL ping, plotted against the ping's mile position along US-9 (snapped to the roadway). Runs are corridor trips of the selected route matched to their bus's pings by vehicle id and trip time window. Lines break where the bus left the US-9 buffer (e.g. the Freehold Center loop) or pings stopped. The bold line is the median across displayed runs in 0.1 mi bins. Vertical dotted lines are stops; labels are timepoints. Note the AVL extract only covers about mile 4 to mile 22, so runs have no pings near Lakewood or Old Bridge.">?</i></h2>
+        <div class="chartwrap"><div id="cRunNB" class="chart" style="height:360px"></div><div class="msg" id="cRunNBMsg"></div></div></div>
+      <div class="panel"><h2>Southbound runs <span id="runSBNote"></span><i class="help" data-help="Same as above for southbound runs. The x-axis is reversed so travel still reads left to right (from Old Bridge toward Lakewood).">?</i></h2>
+        <div class="chartwrap"><div id="cRunSB" class="chart" style="height:360px"></div><div class="msg" id="cRunSBMsg"></div></div></div>
+      <div class="panel"><h2>Displayed runs <span id="runTableNote"></span><i class="help" data-help="The runs drawn above. Minutes = APC corridor traversal time (first to last corridor stop); miles = APC corridor distance; pings and speeds are from the AVL match. Download from the Filters drawer.">?</i></h2>
+        <div class="tablewrap" style="max-height:300px"><table id="tRuns"><thead></thead><tbody></tbody></table></div></div>
+    </div>
   </section>
 </div>
 
@@ -310,27 +336,29 @@ const DATA = /*__DATA__*/null;
 
   // ================= layout: drawer + tabs =================
   let activeTab = 'perf', drawerOpen = false;
+  function invalidateMaps() { Object.values(MAPS).forEach(m => m.invalidateSize()); }
   function setDrawer(open) {
     drawerOpen = open; $('layout').classList.toggle('open', open); $('btnFilters').classList.toggle('on', open);
-    setTimeout(() => { map.invalidateSize(); map2.invalidateSize(); resizeCharts(); }, 280);
+    setTimeout(() => { invalidateMaps(); resizeCharts(); }, 280);
     writeHash();
   }
   $('btnFilters').onclick = () => setDrawer(!drawerOpen);
-  $('mapcol').addEventListener('transitionend', () => { map.invalidateSize(); map2.invalidateSize(); });
-  function resizeCharts() { ['cStopPie', 'cBA', 'cSotp', 'cOtp', 'cDaily', 'cTT', 'cCorrTT', 'cProf', 'cSlow', 'cCorrHist', 'cSelRoute', 'cSelHour', 'cHeatNB', 'cHeatSB'].forEach(id => { const el = $(id); if (el && el.offsetParent) { try { Plotly.Plots.resize(el); } catch (e) {} } }); }
+  $('mapcol').addEventListener('transitionend', () => invalidateMaps());
+  function resizeCharts() { ['cRunNB', 'cRunSB', 'cStopPie', 'cBA', 'cSotp', 'cOtp', 'cDaily', 'cTT', 'cCorrTT', 'cProf', 'cSlow', 'cCorrHist', 'cSelRoute', 'cSelHour', 'cHeatNB', 'cHeatSB'].forEach(id => { const el = $(id); if (el && el.offsetParent) { try { Plotly.Plots.resize(el); } catch (e) {} } }); }
+  const TAB_MAP = { perf: 'map', corr: 'map2', runs: 'map3' }, TAB_DRAWER = { perf: 'drawerPerf', corr: 'drawerCorr', runs: 'drawerRuns' };
   function setTab(t) {
     activeTab = t;
     document.querySelectorAll('.tabs button').forEach(b => b.classList.toggle('active', b.dataset.tab === t));
     document.querySelectorAll('.pane').forEach(p => p.classList.toggle('active', p.id === 'pane-' + t));
-    $('map').classList.toggle('show', t === 'perf'); $('map2').classList.toggle('show', t === 'corr');
-    $('drawerPerf').classList.toggle('show', t === 'perf'); $('drawerCorr').classList.toggle('show', t === 'corr');
+    for (const [k, id] of Object.entries(TAB_MAP)) $(id).classList.toggle('show', k === t);
+    for (const [k, id] of Object.entries(TAB_DRAWER)) $(id).classList.toggle('show', k === t);
     $('fitSel').style.display = t === 'perf' ? '' : 'none';
     $('charts').scrollTop = 0;
-    setTimeout(() => { const m = t === 'perf' ? map : map2; m.invalidateSize(); if (!m._fitted) { m.fitBounds(CORR_BBOX); m._fitted = true; } resizeCharts(); updateMapOverlays(); }, 30);
+    setTimeout(() => { const m = MAPS[t]; m.invalidateSize(); if (!m._fitted) { m.fitBounds(CORR_BBOX); m._fitted = true; } resizeCharts(); updateMapOverlays(); }, 30);
     writeHash();
   }
   document.querySelectorAll('.tabs button').forEach(b => b.onclick = () => setTab(b.dataset.tab));
-  window.addEventListener('resize', () => { map.invalidateSize(); map2.invalidateSize(); resizeCharts(); });
+  window.addEventListener('resize', () => { invalidateMaps(); resizeCharts(); });
 
   // ================= maps =================
   const ESRI = 'https://server.arcgisonline.com/ArcGIS/rest/services/';
@@ -347,10 +375,12 @@ const DATA = /*__DATA__*/null;
     m.setBase($('fBase').value);
     return m;
   }
-  const map = mkMap('map'), map2 = mkMap('map2');
+  const map = mkMap('map'), map2 = mkMap('map2'), map3 = mkMap('map3');
+  const MAPS = { perf: map, corr: map2, runs: map3 };
   const gLines = L.layerGroup().addTo(map), gStops = L.layerGroup().addTo(map), gPings = L.layerGroup();
   const gSegs = L.layerGroup().addTo(map2), gCStops = L.layerGroup().addTo(map2), gCPings = L.layerGroup();
-  let selBounds = null, legendHtml = { perf: '', corr: '' }, noteText = { perf: '', corr: '' };
+  const gRunRoad = L.layerGroup().addTo(map3), gRunStops = L.layerGroup().addTo(map3), gRunPts = L.layerGroup().addTo(map3);
+  let selBounds = null, legendHtml = { perf: '', corr: '', runs: '' }, noteText = { perf: '', corr: '', runs: '' };
   $('fitSel').onclick = () => { if (selBounds) map.fitBounds(selBounds.pad(0.05)); };
   function updateMapOverlays() { $('mapLegend').innerHTML = legendHtml[activeTab]; $('mapNote').textContent = noteText[activeTab]; }
 
@@ -903,6 +933,102 @@ const DATA = /*__DATA__*/null;
 
   function refreshSelection() { const s = state(); drawCorrMap(s, filteredSegs(s)); drawSelection(s); drawHeat(s); writeHash(); }
 
+  // ================= run speed profiles tab =================
+  const RUNS = CR.runs || [], RUN_PTS = CR.run_pts || [];
+  const RC = CR.run_cols ? Object.fromEntries(CR.run_cols.map((c, i) => [c, i])) : {};
+  if (RUNS.length) { const dates = [...new Set(RUNS.map(x => x[RC.date]))].sort(); $('fRunDate').innerHTML += dates.map(d => `<option value="${d}">${d}</option>`).join(''); }
+  if (ROAD) {
+    L.polyline(ROAD.Northbound.map(p => [p[0], p[1]]), { color: C.s1, weight: 1.5, opacity: 0.6 }).addTo(gRunRoad);
+    L.polyline(ROAD.Southbound.map(p => [p[0], p[1]]), { color: C.s2, weight: 1.5, opacity: 0.6 }).addTo(gRunRoad);
+  }
+  let runRows = [], runIdx = [];
+  const HOUR_COLORS = ['#0d366b', '#1c5cab', '#2a78d6', '#5598e7', '#1baf7a', '#eda100', '#eb6834', '#e34948', '#e87ba4', '#4a3aa7'];
+  const RUN_COLORS = ['#2a78d6', '#eb6834', '#1baf7a', '#eda100', '#e87ba4', '#008300', '#4a3aa7', '#e34948', '#0d366b', '#8a8985', '#5598e7', '#d95926'];
+  function runColor(x, scheme, i) {
+    if (scheme === 'run') return RUN_COLORS[i % RUN_COLORS.length];
+    if (scheme === 'hour') { const h = x[RC.start_hour]; return h < 6 ? '#8a8985' : h < 9 ? C.s2 : h < 15 ? C.s3 : h < 19 ? C.s4 : C.s5; }
+    if (scheme === 'date') { const ds = [...new Set(runIdx.map(j => RUNS[j][RC.date]))].sort(); return HOUR_COLORS[ds.indexOf(x[RC.date]) % HOUR_COLORS.length]; }
+    return HOUR_COLORS[x[RC.bus] % HOUR_COLORS.length];
+  }
+  function runStops(route, dir) {   // stop positions along the corridor for the x-axis markers
+    const st = DATA.stops.filter(x => x[SC.route] === route && x[SC.direction] === dir && x[SC.daytype] === 'all' && x[SC.period] === 'all');
+    const out = new Map();
+    st.forEach(x => { const l = stopLoc(x); if (!l) return; const k = l[0]; if (!out.has(k)) out.set(k, { pos: l[4], label: l[1], tp: x[SC.n_tp] > 0 }); else if (x[SC.n_tp] > 0) out.get(k).tp = true; });
+    return [...out.values()].sort((a, b) => a.pos - b.pos);
+  }
+  function drawRuns(s) {
+    const route = s.route === 'all' ? (DATA.routes[0] ? DATA.routes[0].r : 139) : +s.route;
+    const d = corrDir(s), dirs = d ? [d] : ['Northbound', 'Southbound'];
+    const date = $('fRunDate').value, maxN = +$('fRunMax').value, scheme = $('fRunColor').value, labels = $('fRunLabels').value, showMed = $('lRunMedian').checked;
+    const [h0, h1] = periodHours[s.period];
+    runRows = []; runIdx = []; gRunPts.clearLayers(); gRunStops.clearLayers();
+    let totalShown = 0, totalMatched = 0;
+    ['Northbound', 'Southbound'].forEach(dd => {
+      const el = $(dd === 'Northbound' ? 'cRunNB' : 'cRunSB'), msg = dd === 'Northbound' ? 'cRunNBMsg' : 'cRunSBMsg', note = dd === 'Northbound' ? 'runNBNote' : 'runSBNote';
+      const panel = el.closest('.panel');
+      if (!dirs.includes(dd)) { panel.style.display = 'none'; return; }
+      panel.style.display = '';
+      let idx = RUNS.map((x, i) => i).filter(i => { const x = RUNS[i]; return x[RC.route] === route && x[RC.dir] === dd && (s.day === 'all' || x[RC.daytype] === s.day)
+        && (s.period === 'all' || (x[RC.start_hour] >= h0 && x[RC.start_hour] < h1)) && (date === 'all' || x[RC.date] === date); });
+      idx.sort((a, b) => RUNS[a][RC.date].localeCompare(RUNS[b][RC.date]) || RUNS[a][RC.start_hour] - RUNS[b][RC.start_hour]);
+      const matchedHere = idx.length; totalMatched += matchedHere;
+      if (maxN && idx.length > maxN) { const step = idx.length / maxN; idx = Array.from({ length: maxN }, (_, k) => idx[Math.floor(k * step)]); }
+      runIdx.push(...idx); totalShown += idx.length;
+      if (!idx.length) { Plotly.react(el, [], deep(base), cfg); showMsg(msg, `No matched ${dd.toLowerCase()} runs of route ${route} for these filters.`); $(note).textContent = ''; return; }
+      showMsg(msg, '');
+      const traces = [], bins = {};
+      idx.forEach((i, k) => {
+        const x = RUNS[i], [p, v, t] = RUN_PTS[i], xs = [], ys = [], cd = [];
+        for (let j = 0; j < p.length; j++) {
+          if (j > 0 && (Math.abs(p[j] - p[j - 1]) > 60 || t[j] - t[j - 1] > 180)) { xs.push(null); ys.push(null); cd.push(null); }
+          xs.push(p[j] / 100); ys.push(v[j]); cd.push((t[j] / 60).toFixed(1));
+          const b = Math.round(p[j] / 10); (bins[b] = bins[b] || []).push(v[j]);
+        }
+        traces.push({ type: 'scattergl', mode: 'lines', x: xs, y: ys, name: `${x[RC.date]} ${String(x[RC.start_hour]).padStart(2, '0')}h bus ${x[RC.bus]}`, line: { color: runColor(x, scheme, k), width: 1 }, opacity: 0.8,
+          customdata: cd, hovertemplate: x[RC.date] + ' · entry ' + x[RC.start_hour] + 'h · bus ' + x[RC.bus] + '<br>mile %{x:.2f} · %{y} mph · %{customdata} min elapsed<extra></extra>', showlegend: false });
+        runRows.push([x[RC.date], x[RC.route], x[RC.direction], dd, x[RC.bus], x[RC.start_hour], x[RC.obs_min], x[RC.mi], x[RC.n_pings], x[RC.med_moving_mph], x[RC.stopped_share], x[RC.trip_uid]]);
+        if ($('lRunMapPts').checked && ROAD) { const line = ROAD[dd], sc = makeScale('ping_mph', []); const sign = dd === 'Northbound' ? 1 : -1;
+          for (let j = 0; j < p.length; j += 1) { const pt = interpAt(line, p[j] / 100), p1 = interpAt(line, p[j] / 100 - 0.02), p2 = interpAt(line, p[j] / 100 + 0.02), dx = p2[1] - p1[1], dy = p2[0] - p1[0], L_ = Math.hypot(dx, dy) || 1;
+            L.circleMarker([pt[0] + sign * 0.00022 * dx / L_, pt[1] - sign * 0.00022 * dy / L_], { radius: 1.8, stroke: false, fillColor: sc.color(v[j]), fillOpacity: 0.6 }).addTo(gRunPts); } }
+      });
+      if (showMed) { const bs = Object.keys(bins).map(Number).sort((a, b) => a - b).filter(b => bins[b].length >= 3);
+        traces.push({ type: 'scatter', mode: 'lines', x: bs.map(b => b / 10), y: bs.map(b => median(bins[b])), name: 'Median of displayed runs', line: { color: C.text, width: 3 }, hovertemplate: 'mile %{x:.1f}: median %{y:.0f} mph<extra></extra>' }); }
+      const stops = runStops(route, dd === 'Northbound' ? 'Inbound' : 'Outbound'), shown = stops.filter(st => labels === 'all' || st.tp);
+      const xr = dd === 'Northbound' ? [0, 26.5] : [26.5, 0];
+      const lay = deep(base); lay.margin = { l: 44, r: 10, t: labels === 'none' ? 24 : 96, b: 36 }; lay.hovermode = 'closest'; lay.showlegend = showMed; lay.legend = { orientation: 'h', y: -0.18, x: 0, font: { size: 10 } };
+      lay.xaxis = { title: { text: `Miles along US-9 from Lakewood Bus Terminal${dd === 'Southbound' ? ' (axis reversed: travel reads left → right)' : ''}`, font: { size: 10 } }, range: xr, gridcolor: C.grid, zeroline: false, dtick: 2 };
+      lay.yaxis = { title: { text: 'Speed (mph)', font: { size: 10 } }, range: [0, 65], gridcolor: C.grid, zeroline: false };
+      // stop names on a second x-axis along the top, aligned with the stop positions
+      lay.xaxis2 = { overlaying: 'x', side: 'top', range: xr, tickvals: shown.map(st => st.pos), ticktext: shown.map(st => st.label.replace(/PARK\/RIDE/g, 'P&R').slice(0, 18)), tickangle: -60, tickfont: { size: 8, color: C.text2 }, showgrid: false, zeroline: false, visible: labels !== 'none' };
+      traces.push({ type: 'scatter', x: [xr[0]], y: [null], xaxis: 'x2', showlegend: false, hoverinfo: 'skip' });
+      lay.shapes = shown.map(st => ({ type: 'line', x0: st.pos, x1: st.pos, y0: 0, y1: 65, line: { color: st.tp ? C.text2 : C.grid, width: st.tp ? 0.8 : 0.6, dash: 'dot' } }));
+      lay.annotations = [{ x: dd === 'Northbound' ? 0.02 : 0.98, xref: 'paper', y: 61, text: dd === 'Northbound' ? '▶ travel direction (Lakewood → Old Bridge)' : '◀ travel direction (Old Bridge → Lakewood)', showarrow: false, xanchor: dd === 'Northbound' ? 'left' : 'right', font: { size: 11, color: C.text }, bgcolor: 'rgba(252,252,251,.85)' }];
+      Plotly.react(el, traces, lay, cfg);
+      $(note).textContent = `route ${route} · ${idx.length} of ${matchedHere} matched runs shown${idx.length < matchedHere ? ' (sampled evenly across dates)' : ''} · ${date === 'all' ? selText(fDay) : date}, ${selText(fPeriod)}`;
+    });
+    // map: stops of the route + run pings
+    (CR.locs || []).forEach(l => { L.circleMarker([l[2], l[3]], { radius: l[5] ? 3.5 : 2, color: l[5] ? C.text2 : C.surface, weight: l[5] ? 1.5 : 1, fillColor: '#fff', fillOpacity: 1 }).bindTooltip(`${l[1]} · mile ${l[4].toFixed(1)}`).addTo(gRunStops); });
+    gRunPts.eachLayer(l => l.bringToBack && l.bringToBack());
+    const mv = runRows.map(r => r[9]).filter(v => v != null), st = runRows.map(r => r[10]).filter(v => v != null);
+    $('kpis4').innerHTML = kpiHtml([['Runs shown', fmt.n(totalShown)], ['Runs matched (filters)', fmt.n(totalMatched)], ['Runs matched (all)', fmt.n(RUNS.length)],
+      ['Median moving speed', mv.length ? fmt.f1(median(mv)) + ' mph' : '–'], ['Median stopped share', st.length ? fmt.pct(median(st)) : '–'],
+      ['Median corridor minutes', runRows.length ? fmt.f1(median(runRows.map(r => r[6]))) : '–'], ['Pings per run', runRows.length ? fmt.i(median(runRows.map(r => r[8]))) : '–']]);
+    $('runsNote').textContent = `Speed vs. position for individual bus runs of ${s.route === 'all' ? 'route ' + route + ' (pick a route in the filters; all routes is not meaningful here)' : 'route ' + route}. ` +
+      `Runs = APC corridor trips joined to their bus's AVL pings (${RUNS.length.toLocaleString()} matched). The AVL extract covers roughly mile 4 to mile 22 of the corridor, so ends near Lakewood and Old Bridge have no pings.`;
+    legendHtml.runs = `<span><b>Run pings</b> (speed):</span>` + makeScale('ping_mph', []).legend.replace(/^<span>.*?<\/span>/, '') + `<span><i class="dot tp"></i>timepoint</span><span><i class="sw" style="background:${C.s1};height:2px"></i>NB / <i class="sw" style="background:${C.s2};height:2px"></i>SB carriageway</span>`;
+    noteText.runs = `${totalShown} runs · ${gRunPts.getLayers().length.toLocaleString()} pings`;
+    updateMapOverlays();
+    makeTable('tRuns', 'runTableNote', RUNCOLS, RUNC, runRows, runSort, 400, 'runs');
+  }
+  const RUNCOLS = [['date', 'Date', 'l'], ['route', 'Route'], ['direction', 'Dir', 'l'], ['dir', 'NB/SB', 'l'], ['bus', 'Bus'], ['start_hour', 'Entry h'], ['obs_min', 'Minutes', 'f1'], ['mi', 'Miles', 'f1'], ['n_pings', 'Pings'], ['med_moving_mph', 'Moving mph', 'f1'], ['stopped_share', 'Stopped %', 'pct']];
+  const RUNC = Object.fromEntries([...RUNCOLS.map((c, i) => [c[0], i]), ['trip_uid', 11]]);
+  const runSort = { key: 'date', dir: 1 };
+  ['fRunDate', 'fRunMax', 'fRunColor', 'fRunLabels', 'lRunMedian', 'lRunMapPts'].forEach(id => $(id).addEventListener('change', () => drawRuns(state())));
+  $('dlRuns').onclick = () => { if (!runRows.length) return alert('No runs displayed.'); download('njt_runs.csv', csv([...RUNCOLS.map(c => c[0]), 'trip_uid'], runRows)); };
+  $('dlRunPts').onclick = () => { if (!runIdx.length) return alert('No runs displayed.'); const rows = [];
+    runIdx.forEach(i => { const x = RUNS[i], [p, v, t] = RUN_PTS[i]; for (let j = 0; j < p.length; j++) rows.push([x[RC.trip_uid], x[RC.date], x[RC.route], x[RC.dir], x[RC.bus], t[j], (p[j] / 100).toFixed(2), v[j]]); });
+    download('njt_run_pings.csv', csv(['trip_uid', 'date', 'route', 'dir', 'bus', 'elapsed_s', 'pos_mi', 'mph'], rows)); };
+
   // ================= downloads =================
   function csv(cols, rows) { const esc = v => v == null ? '' : (/[",\n]/.test(String(v)) ? '"' + String(v).replace(/"/g, '""') + '"' : String(v)); return [cols.join(','), ...rows.map(r => r.map(esc).join(','))].join('\n'); }
   function download(name, text, type = 'text/csv') { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type })); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000); }
@@ -935,13 +1061,14 @@ const DATA = /*__DATA__*/null;
       locs: [...new Set([...selLinks].flatMap(k => k.split('-').map(Number)))].map(id => ({ loc_id: id, desc: CL[id][1], lat: CL[id][2], lon: CL[id][3], pos_mi: CL[id][4] })), built: M.generated }, null, 1), 'application/json'); };
 
   // ================= URL hash <-> state =================
-  const HASH = { route: fRoute, dir: fDir, day: fDay, period: fPeriod, color: fColor, base: $('fBase'), segcolor: $('fSegColor'), minmi: $('fMinMi'), selmode: $('fSelMode') };
-  const CHK = { us9: $('fUs9'), stops: $('lStops'), lines: $('lLines'), pings: $('lPings'), pingspeed: $('lPingSpeed'), cstops: $('lCorrStops'), cpings: $('lCorrPings') };
+  const HASH = { route: fRoute, dir: fDir, day: fDay, period: fPeriod, color: fColor, base: $('fBase'), segcolor: $('fSegColor'), minmi: $('fMinMi'), selmode: $('fSelMode'),
+                 rundate: $('fRunDate'), runmax: $('fRunMax'), runcolor: $('fRunColor'), runlabels: $('fRunLabels') };
+  const CHK = { us9: $('fUs9'), stops: $('lStops'), lines: $('lLines'), pings: $('lPings'), pingspeed: $('lPingSpeed'), cstops: $('lCorrStops'), cpings: $('lCorrPings'), runmedian: $('lRunMedian'), runmap: $('lRunMapPts') };
   function readHash() {
     const p = new URLSearchParams(location.hash.replace(/^#/, ''));
     for (const [k, el] of Object.entries(HASH)) { const v = p.get(k); if (v != null && [...el.options].some(o => o.value === v)) el.value = v; }
     for (const [k, el] of Object.entries(CHK)) { const v = p.get(k); if (v != null) el.checked = v === '1'; }
-    const t = p.get('tab'); if (t === 'corr' || t === 'perf') activeTab = t;
+    const t = p.get('tab'); if (t === 'corr' || t === 'perf' || t === 'runs') activeTab = t;
     drawerOpen = p.get('filters') === '1';
     const sel = p.get('sel'); if (sel) selLinks = new Set(sel.split(',').filter(k => /^\d+-\d+$/.test(k) && CL[+k.split('-')[0]] && CL[+k.split('-')[1]]));
     const sa = p.get('spa'), sb = p.get('spb'); if (sa != null && sb != null && CL[+sa] && CL[+sb]) span = { a: +sa, b: +sb };
@@ -969,14 +1096,16 @@ const DATA = /*__DATA__*/null;
       segTableRows = segRowsForTable(segs); makeTable('tSegs', 'segTableNote', SEGCOLS, SGT, segTableRows, segSort, 800, 'segments');
       drawSelection(s); drawHeat(s);
     } else { $('corrNote').textContent = 'Corridor tables not built. Run scripts/python/njt_corridor.py, then rebuild the dashboard.'; }
+    if (RUNS.length) drawRuns(s); else $('runsNote').textContent = 'Run profiles not built. Run scripts/python/njt_run_profiles.py, then rebuild the dashboard.';
     writeHash();
   }
+  const RUN_CTRLS = new Set([$('fRunDate'), $('fRunMax'), $('fRunColor'), $('fRunLabels'), $('lRunMedian'), $('lRunMapPts')]);
   [...Object.values(HASH), ...Object.values(CHK)].forEach(el => el.addEventListener('change', () => {
-    if (el === $('fBase')) { map.setBase(el.value); map2.setBase(el.value); writeHash(); return; }
-    if (el === $('fSelMode')) return;  // handled above
+    if (el === $('fBase')) { Object.values(MAPS).forEach(m => m.setBase(el.value)); writeHash(); return; }
+    if (el === $('fSelMode') || RUN_CTRLS.has(el)) { writeHash(); return; }  // handled by their own listeners
     refresh(); }));
   readHash();
-  map.setBase($('fBase').value); map2.setBase($('fBase').value);
+  Object.values(MAPS).forEach(m => m.setBase($('fBase').value));
   $('layout').classList.toggle('open', drawerOpen); $('btnFilters').classList.toggle('on', drawerOpen);
   setTab(activeTab);
   refresh();

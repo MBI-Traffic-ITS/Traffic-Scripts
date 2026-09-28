@@ -207,6 +207,29 @@ if (PROC / "corr_locs.parquet").exists():
         corr["roadbins"] = [[x.dir, x.key, r(x.bin, 2), r(x.lat, 5), r(x.lon, 5), int(x.n), int(x.veh), r(x.med_mph, 1), r(x.stopped, 2)] for x in b.itertuples(index=False)]
     else:
         corr["roadbins"] = []
+    # per-run speed profiles (from njt_run_profiles.py)
+    rpp = PROC / "corr_run_pings.parquet"
+    if rpp.exists():
+        runs = pd.read_parquet(PROC / "corr_runs.parquet")
+        rp = pd.read_parquet(rpp, columns=["trip_uid", "elapsed_s", "pos_mi", "speed_mph"]).sort_values(["trip_uid", "elapsed_s"])
+        rp["speed_mph"] = rp.speed_mph.fillna(0).round(0).astype(int)
+        rp["p"] = (rp.pos_mi * 100).round(0).astype(int)
+        rp["t"] = rp.elapsed_s.astype(int)
+        grp = rp.groupby("trip_uid", sort=False)
+        pts = {k: (g.p.tolist(), g.speed_mph.tolist(), g.t.tolist()) for k, g in grp}
+        corr["run_cols"] = ["trip_uid", "date", "route", "direction", "dir", "bus", "daytype", "period", "start_hour", "mi", "obs_min", "n_pings", "med_moving_mph", "stopped_share"]
+        corr["runs"] = []
+        corr["run_pts"] = []
+        for x in runs.itertuples(index=False):
+            if x.trip_uid not in pts:
+                continue
+            corr["runs"].append([x.trip_uid, x.service_date.strftime("%Y-%m-%d"), int(x.route), x.direction, x.dir, int(x.bus), x.daytype, x.period,
+                                 int(x.start_hour), r(x.mi, 1), r(x.obs_min, 1), int(x.n_pings), r(x.med_moving_mph, 1), r(x.stopped_share, 2)])
+            corr["run_pts"].append(pts[x.trip_uid])
+        log(f"runs embedded: {len(corr['runs']):,} with {len(rp):,} pings (pos in 0.01 mi, mph, elapsed s)")
+    else:
+        corr["runs"] = []; corr["run_pts"] = []
+        log("corr_run_pings.parquet not found; run njt_run_profiles.py for the run-profile tab")
     # per-link AVL ping summaries (from njt_corridor_pings.py)
     lpp = PROC / "corr_link_pings.parquet"
     if lpp.exists():
