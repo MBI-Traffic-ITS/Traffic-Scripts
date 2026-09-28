@@ -17,10 +17,10 @@ import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import viz_style as vs  # noqa: E402
-from paths import DATA_PROCESSED, OUTPUTS_FIGURES, OUTPUTS_REPORTS  # noqa: E402
+from njt_common import PROC, build_trips, load_apc  # noqa: E402
+from paths import OUTPUTS_FIGURES, OUTPUTS_REPORTS  # noqa: E402
 
 vs.apply()
-PROC = DATA_PROCESSED / "njt_mar2025"
 FIG = OUTPUTS_FIGURES / "njt_mar2025"
 REP = OUTPUTS_REPORTS / "njt_mar2025"
 FIG.mkdir(parents=True, exist_ok=True)
@@ -32,11 +32,8 @@ def log(*a):
 
 
 # --------------------------------------------------------------------------- load
-apc = pd.read_parquet(PROC / "apc.parquet")
-apc["trip_uid"] = apc["service_date"].dt.strftime("%Y%m%d") + "_" + apc["trip_key"].astype(str)
-apc = apc.sort_values(["trip_uid", "stop_seq"]).reset_index(drop=True)
-apc["dow"] = apc["service_date"].dt.dayofweek
-apc["weekend"] = apc["dow"] >= 5
+apc = load_apc()
+apc["sched_dev_sec"] = apc["arr_dev_min"] * 60
 
 log("=== APC overview ===")
 log("rows:", f"{len(apc):,}")
@@ -50,48 +47,9 @@ log("null share: arr", apc.arr_time_sec.isna().mean().round(3), "dep", apc.dep_t
 log("boardings total:", int(apc.boardings.sum()), "alightings total:", int(apc.alightings.sum()))
 
 
-# --------------------------------------------------------------- fix midnight wrap
-def unwrap(group_col, time_col):
-    """Within each trip, add 24h whenever the clock time steps back by > 12h."""
-    t = apc[time_col].astype("float64")
-    prev = t.groupby(apc[group_col]).ffill().groupby(apc[group_col]).shift()
-    back = (t - prev) < -12 * 3600
-    bump = back.groupby(apc[group_col]).cumsum() * 86400
-    return t + bump
-
-
-for c in ("arr_time_sec", "dep_time_sec", "sched_time_sec"):
-    apc[c] = unwrap("trip_uid", c)
-
-apc["dwell_sec"] = apc["dep_time_sec"] - apc["arr_time_sec"]
-apc["sched_dev_sec"] = apc["arr_time_sec"] - apc["sched_time_sec"]  # + = late
-apc["activity"] = apc["boardings"].fillna(0) + apc["alightings"].fillna(0)
-apc["load"] = (apc["boardings"].fillna(0) - apc["alightings"].fillna(0)).groupby(apc["trip_uid"]).cumsum()
-apc["hour"] = (apc["arr_time_sec"] // 3600) % 24
-
 # --------------------------------------------------------------------- trips
-first_dep = apc.dropna(subset=["dep_time_sec"]).groupby("trip_uid")["dep_time_sec"].first()
-trips = (apc.groupby("trip_uid")
-         .agg(service_date=("service_date", "first"), route=("route", "first"),
-              route_name=("route_name", "first"), direction=("direction", "first"),
-              pattern=("pattern", "first"), bus=("bus", "first"), block=("block", "first"),
-              trip_start_sec=("trip_start_sec", "first"), trip_end_sec=("trip_end_sec", "first"),
-              n_stops=("stop_seq", "size"), n_obs_stops=("arr_time_sec", "count"),
-              boardings=("boardings", "sum"), alightings=("alightings", "sum"),
-              max_load=("load", "max"), min_load=("load", "min"),
-              first_arr=("arr_time_sec", "min"), last_arr=("arr_time_sec", "max"),
-              first_sched=("sched_time_sec", "min"), last_sched=("sched_time_sec", "max"),
-              weekend=("weekend", "first"))
-         .reset_index())
-trips["first_dep"] = trips["trip_uid"].map(first_dep)
-trips["obs_tt_min"] = (trips["last_arr"] - trips["first_dep"]) / 60
-trips["sched_tt_min"] = (trips["last_sched"] - trips["first_sched"]) / 60
-trips["planned_tt_min"] = ((trips["trip_end_sec"] - trips["trip_start_sec"]) % 86400) / 60
-trips["start_hour"] = (trips["trip_start_sec"] // 3600).astype("Int64")
-trips["obs_coverage"] = trips["n_obs_stops"] / trips["n_stops"]
+trips = build_trips(apc)
 trips["ba_imbalance"] = trips["boardings"] - trips["alightings"]
-# Usable travel time: most stops observed and value in a sane range.
-trips["tt_ok"] = (trips["obs_coverage"] >= 0.5) & trips["obs_tt_min"].between(3, 240)
 trips.to_parquet(PROC / "apc_trips.parquet", index=False)
 
 log("\n=== Trips ===")

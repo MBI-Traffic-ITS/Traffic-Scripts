@@ -1,0 +1,191 @@
+"""Build the self-contained NJ Transit performance dashboard.
+
+Reads  data/processed/njt_mar2025/{apc,avl_clean,perf_*}.parquet
+       html/njt_dashboard_template.html
+Writes outputs/reports/njt_mar2025/njt_dashboard.html   (open in a browser)
+
+Run njt_ingest.py, njt_explore_avl.py and njt_performance.py first.
+The template stays data-free in git; this script injects the JSON payload.
+"""
+
+import json
+import sys
+from datetime import datetime
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from njt_common import (DAYTYPES, EARLY_MIN, LATE_MIN, PERIODS, PROC, SEATS,  # noqa: E402
+                        attach_timepoints, load_apc, otp_summary, stop_performance)
+from paths import HTML, OUTPUTS_REPORTS  # noqa: E402
+
+REP = OUTPUTS_REPORTS / "njt_mar2025"
+TEMPLATE = HTML / "njt_dashboard_template.html"
+OUT = REP / "njt_dashboard.html"
+GRID = 0.001  # degrees, ~110 m north-south / ~85 m east-west
+
+
+def log(*a):
+    print(*a, flush=True)
+
+
+def r(x, nd=2):
+    """Round for JSON, NaN -> None."""
+    if x is None or (isinstance(x, float) and np.isnan(x)) or pd.isna(x):
+        return None
+    return round(float(x), nd)
+
+
+apc = load_apc()
+trips = pd.read_parquet(PROC / "perf_trips.parquet")
+load = pd.read_parquet(PROC / "perf_load.parquet")
+avl = pd.read_parquet(PROC / "avl_clean.parquet", columns=["ts", "lat", "lon", "speed_kmh", "onroute", "vehicle", "hour", "weekend"])
+log(f"apc {len(apc):,} | trips {len(trips):,} | load rows {len(load):,} | avl {len(avl):,}")
+
+routes = (trips.groupby("route").agg(name=("route_name", "first"), trips=("trip_uid", "size"))
+          .reset_index().sort_values("trips", ascending=False))
+
+# ---------------------------------------------------------------- stops
+# per route / direction / daytype / period, plus "all" levels for daytype and period
+frames = []
+for dt_keys, p_keys in (([], []), (["daytype"], []), ([], ["period"]), (["daytype"], ["period"])):
+    keys = ["route", "direction", "stop_id", *dt_keys, *p_keys]
+    f = attach_timepoints(stop_performance(apc, keys), keys)
+    if not dt_keys:
+        f["daytype"] = "all"
+    if not p_keys:
+        f["period"] = "all"
+    frames.append(f)
+stops = pd.concat(frames, ignore_index=True)
+stops = stops[(stops.n >= 5) & stops.lat.notna() & stops.lon.notna()]
+stops["stop_desc"] = stops["stop_desc"].fillna("(unnamed stop)")
+stop_rows = []
+for s in stops.itertuples(index=False):
+    stop_rows.append([int(s.route), s.direction, s.daytype, s.period, int(s.stop_id), s.stop_desc,
+                      r(s.lat, 5), r(s.lon, 5), r(s.stop_seq, 0), int(s.n), int(s.boardings), int(s.alightings),
+                      r(s.served_share), r(s.med_dwell_s, 0), r(s.p90_dwell_s, 0), r(s.avg_load_leaving, 1),
+                      r(s.p90_load_leaving, 0), bool(s.is_timepoint), int(s.n_tp), r(s.ontime), r(s.early), r(s.late), r(s.med_dev, 1)])
+STOP_COLS = ["route", "direction", "daytype", "period", "stop_id", "stop_desc", "lat", "lon", "seq", "trips",
+             "boardings", "alightings", "served_share", "med_dwell_s", "p90_dwell_s", "avg_load", "p90_load",
+             "timepoint", "n_tp", "ontime", "early", "late", "med_dev_min"]
+log(f"stop rows {len(stop_rows):,}")
+
+# ---------------------------------------------------------------- patterns (for route lines)
+pat = (apc.dropna(subset=["lat", "lon"]).groupby(["route", "direction", "pattern", "stop_seq"], observed=True)
+       .agg(stop_id=("stop_id", "first"), lat=("lat", "median"), lon=("lon", "median"), n=("trip_uid", "size"))
+       .reset_index())
+pat_trips = apc.groupby(["route", "direction", "pattern"], observed=True).trip_uid.nunique().rename("trips").reset_index()
+patterns = []
+for (rt, d, p), g in pat.groupby(["route", "direction", "pattern"], observed=True):
+    n = int(pat_trips[(pat_trips.route == rt) & (pat_trips.direction == d) & (pat_trips.pattern == p)].trips.iloc[0])
+    if n < 20:
+        continue
+    g = g.sort_values("stop_seq")
+    patterns.append({"r": int(rt), "d": d, "p": int(p), "trips": n,
+                     "pts": [[r(a, 5), r(b, 5)] for a, b in zip(g.lat, g.lon)]})
+log(f"patterns {len(patterns)}")
+
+# ---------------------------------------------------------------- load profiles
+load_out = []
+for (rt, d, p, dt, pk), g in load.groupby(["route", "direction", "pattern", "daytype", "trip_period"], observed=True):
+    g = g.sort_values("stop_seq")
+    load_out.append({"r": int(rt), "d": d, "p": int(p), "dt": dt, "pk": pk, "trips": int(g.trips.iloc[0]),
+                     "rows": [[int(x.stop_seq), x.stop_desc, r(x.mean_on), r(x.mean_off), r(x.mean_load, 1), r(x.p90_load, 0)]
+                              for x in g.itertuples(index=False)]})
+
+# ---------------------------------------------------------------- OTP by hour
+oh = pd.concat([otp_summary(apc, ["route", "direction", "daytype", "hour"]),
+                otp_summary(apc, ["route", "direction", "hour"]).assign(daytype="all")])
+otp_hour = [[int(x.route), x.direction, x.daytype, int(x.hour), int(x.n), r(x.ontime, 3), r(x.early, 3), r(x.late, 3), r(x.med_dev, 1)]
+            for x in oh.itertuples(index=False)]
+
+# ---------------------------------------------------------------- daily OTP + ridership
+od = otp_summary(apc, ["service_date", "route", "direction"])
+rd = (trips.groupby(["service_date", "route", "direction"], observed=True)
+      .agg(trips=("trip_uid", "size"), boardings=("boardings", "sum")).reset_index())
+od = od.merge(rd, on=["service_date", "route", "direction"], how="outer")
+daily = [[x.service_date.strftime("%Y-%m-%d"), int(x.route), x.direction, int(x.trips or 0), int(x.boardings or 0),
+          int(x.n) if pd.notna(x.n) else 0, r(x.ontime, 3), r(x.med_dev, 1)] for x in od.itertuples(index=False)]
+
+# ---------------------------------------------------------------- trips (for filtering / download)
+trip_rows = [[x.trip_uid, x.service_date.strftime("%Y-%m-%d"), int(x.route), x.direction, int(x.pattern) if pd.notna(x.pattern) else None,
+              int(x.bus) if pd.notna(x.bus) else None, int(x.trip_hour) if pd.notna(x.trip_hour) else None, x.daytype, x.trip_period,
+              r(x.obs_tt_min, 1) if x.tt_ok else None, r(x.sched_tt_min, 1), r(x.origin_dev_min, 1), r(x.dest_dev_min, 1),
+              int(x.boardings), int(x.max_load)] for x in trips.itertuples(index=False)]
+TRIP_COLS = ["trip_uid", "date", "route", "direction", "pattern", "bus", "start_hour", "daytype", "period",
+             "obs_tt_min", "sched_tt_min", "origin_dev_min", "dest_dev_min", "boardings", "max_load"]
+
+# ---------------------------------------------------------------- AVL ping grid
+mv = avl[(avl.onroute == 1)].copy()
+mv["glat"] = (mv.lat / GRID).round() * GRID
+mv["glon"] = (mv.lon / GRID).round() * GRID
+mv["moving"] = mv.speed_kmh > 3
+mv["period"] = pd.cut(mv.hour, bins=[0] + [p[3] for p in PERIODS], labels=[p[0] for p in PERIODS], right=False, include_lowest=True).astype("string")
+
+
+def grid(df):
+    g = df.groupby(["glat", "glon"], observed=True)
+    out = g.agg(n=("lat", "size"), veh=("vehicle", "nunique"))
+    spd = df[df.moving].groupby(["glat", "glon"], observed=True).speed_kmh.median().rename("spd")
+    stop_share = (~df.moving).groupby([df.glat, df.glon]).mean().rename("stopped")
+    return out.join(spd).join(stop_share)
+
+
+cells = {"all": grid(mv)}
+for pk in [p[0] for p in PERIODS]:
+    cells[pk] = grid(mv[(mv.period == pk) & ~mv.weekend])
+cells["weekend"] = grid(mv[mv.weekend])
+keys = list(cells)
+base = cells["all"]
+base = base[base.n >= 3]
+ping_rows = []
+for (glat, glon), row in base.iterrows():
+    rec = [r(glat, 3), r(glon, 3)]
+    for k in keys:
+        c = cells[k]
+        if (glat, glon) in c.index:
+            x = c.loc[(glat, glon)]
+            rec.append([int(x.n), int(x.veh), r(x.spd, 0), r(x.stopped, 2)])
+        else:
+            rec.append(None)
+    ping_rows.append(rec)
+log(f"ping grid cells {len(ping_rows):,} (grid {GRID} deg)")
+
+payload = {
+    "meta": {"generated": datetime.now().strftime("%Y-%m-%d %H:%M"),
+             "date_min": trips.service_date.min().strftime("%Y-%m-%d"),
+             "date_max": trips.service_date.max().strftime("%Y-%m-%d"),
+             "early_min": EARLY_MIN, "late_min": LATE_MIN, "seats": SEATS,
+             "avl_pings": int(len(avl)), "avl_vehicles": int(avl.vehicle.nunique()), "grid_deg": GRID},
+    "periods": [["all", "All day"]] + [[p[0], p[1]] for p in PERIODS],
+    "daytypes": [["all", "All days"]] + [list(d) for d in DAYTYPES],
+    "routes": [{"r": int(x.route), "name": x.name, "trips": int(x.trips)} for x in routes.itertuples(index=False)],
+    "stop_cols": STOP_COLS, "stops": stop_rows,
+    "patterns": patterns,
+    "load": load_out,
+    "otp_hour": otp_hour,
+    "daily": daily,
+    "trip_cols": TRIP_COLS, "trips": trip_rows,
+    "ping_keys": keys, "pings": ping_rows,
+}
+def _default(o):
+    """pandas NA / numpy scalars -> JSON-safe values."""
+    if o is pd.NA or (isinstance(o, float) and np.isnan(o)):
+        return None
+    if isinstance(o, (np.integer,)):
+        return int(o)
+    if isinstance(o, (np.floating,)):
+        return None if np.isnan(o) else float(o)
+    if isinstance(o, (np.bool_,)):
+        return bool(o)
+    return str(o)
+
+
+js = json.dumps(payload, separators=(",", ":"), allow_nan=False, default=_default)
+html = TEMPLATE.read_text(encoding="utf-8")
+assert "/*__DATA__*/null" in html, "template placeholder missing"
+html = html.replace("/*__DATA__*/null", js, 1)
+OUT.write_text(html, encoding="utf-8")
+log(f"dashboard -> {OUT}  ({OUT.stat().st_size / 1e6:.1f} MB)")

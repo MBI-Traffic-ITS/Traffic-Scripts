@@ -72,8 +72,14 @@ stop_seq, boardings, alightings, lat, lon`
   raw sensor counts; the balancing hides sensor error.
 - 7% of trips have a negative running load at some stop, which is the residual
   of that balancing.
-- The schedule-deviation histogram (`apc_schedule_deviation.png`) has an
-  artificial spike at exactly **-15 min**. Treat that value as a sentinel.
+- The arrival-deviation histogram (`apc_schedule_deviation.png`) has a spike
+  at exactly **-15 min**. These are first-stop terminal *arrivals* 15 min
+  before the scheduled *departure* (pull-in time), not a sentinel. Measure
+  origin OTP on departure time; the performance script does this.
+- Timepoints are recorded as **code-named pseudo-stops** (e.g. `OBRGPKRI`)
+  at the same coordinates as the named stop (`OLD BRIDGE PARK/RIDE`). The
+  pseudo-stop carries `sched_time`; the named stop carries ridership.
+  `njt_common.attach_timepoints()` folds them together for stop-level tables.
 - Terminal stops often record `arr_time == dep_time`, so dwell at terminals is 0
   and the 26+ activity bin in the dwell chart collapses. Exclude first/last
   stops when modeling dwell.
@@ -131,7 +137,58 @@ stop_seq, boardings, alightings, lat, lon`
   date. Then snap pings to the trip's stop sequence (nearest stop within ~50 m)
   to get GPS-based arrival times and stop-to-stop trajectories at 30 s resolution.
 
-## 4. Modeling-ready tables already produced
+## 4. Performance metrics (`njt_performance.py`)
+
+Definitions live in `njt_common.py`: on-time = within **-1 / +5 min** of
+schedule (departure at the first timepoint, arrival elsewhere); periods are
+early (00-06), AM (06-09), midday (09-15), PM (15-19), evening (19-24);
+seated capacity 57 for load factor.
+
+| Output | Content |
+|---|---|
+| `perf_otp_by_route.csv`, `perf_otp_by_hour.csv`, `perf_otp_daily.csv` | early / on-time / late shares and deviation percentiles at timepoints |
+| `perf_otp_trip_ends.csv` | origin departure OTP vs destination arrival OTP per trip group |
+| `perf_adherence_by_timepoint.csv` | deviation progression along each route |
+| `perf_running_time_by_period.csv` | observed / scheduled running-time ratio and its variability |
+| `perf_stop_performance*.csv` | per stop: trips, boardings, alightings, served share, dwell median/p90, load leaving, OTP |
+| `perf_load_profiles.csv`, `perf_max_load_points.csv` | mean / p90 load by stop sequence per route, direction, pattern, day type, period |
+
+Headline results, all days:
+
+| Route / direction | On-time at timepoints | Late share | Median dev (min) |
+|---|---|---|---|
+| 139 Inbound | 63% | 27% | 2.3 |
+| 139 Outbound | 40% | 43% | 3.7 |
+| 67 Inbound / Outbound | 47% / 38% | 34% / 46% | 2.4 / 4.2 |
+| 64 Inbound / Outbound | 61% / 26% | 16% / 60% | 0.7 / 8.6 |
+| 404 Inbound / Outbound | 69% / 54% | 19% / 28% | 2.3 / 2.2 |
+
+- Origin departures are mostly on time (70-90%) but destination arrivals are
+  not (13-30% for the corridor routes): lateness accumulates along the route.
+- Outbound (from NYC) trips on 64, 132, 136 and 63 are late at the first
+  timepoint after the Lincoln Tunnel and never recover. Route 64 outbound
+  runs ~10 min late from Aldrich Rd onward.
+- Route 64 inbound Jersey City timepoints (Grove St, Columbus/Hudson,
+  Newport PATH) are ~45% *early*: the schedule there is padded.
+- Dwell grows ~4 s per boarding+alighting up to ~15 passengers. Stops with
+  median dwell over 3 min are terminals or layover points, not passenger
+  effects.
+- Weekday peak-point loads: route 139 inbound reaches ~47 (AM) and ~48
+  (early morning) at Perrine Rd / Port Authority approach, i.e. 80-85% of
+  seats on average and above capacity at p90. Outbound midday and PM peak
+  loads at Old Bridge are ~45. No other route averages above 40.
+
+## 5. Dashboard (`njt_build_dashboard.py`)
+
+`outputs/reports/njt_mar2025/njt_dashboard.html` is a single self-contained
+page built from `html/njt_dashboard_template.html`. It embeds stop
+performance for every route x direction x day type x period, load profiles,
+OTP by hour, daily OTP, trip-level records and a 0.001-degree grid of AVL
+pings (count, vehicles, median moving speed, stopped share) for all days,
+each weekday period, and weekends. Filters live in the URL hash; download
+buttons export the filtered stops, trips, ping grid and load profile as CSV.
+
+## 6. Modeling-ready tables already produced
 
 | File | Grain | Use |
 |---|---|---|
@@ -140,7 +197,11 @@ stop_seq, boardings, alightings, lat, lon`
 | `data/processed/njt_mar2025/apc_segments.parquet` | consecutive stop pair | segment travel time / speed |
 | `data/processed/njt_mar2025/avl_clean.parquet` | ping (+ gap, step distance, GPS speed) | trajectory, corridor speed |
 
-## 5. Suggested next steps
+| `data/processed/njt_mar2025/perf_trips.parquet` | trip (+ origin/destination OTP, period) | reliability models |
+| `data/processed/njt_mar2025/perf_stops*.parquet` | route x direction x stop (x day type x period) | stop-level models, dashboard |
+| `data/processed/njt_mar2025/perf_load.parquet` | route x direction x pattern x period x stop | load / capacity analysis |
+
+## 7. Suggested next steps
 1. Join AVL pings to APC trips (section 3) and compare GPS-derived stop
    arrivals with APC `arr_time` to quantify APC timestamp accuracy.
 2. Define the TSP corridor as an ordered set of US-9 intersections and compute

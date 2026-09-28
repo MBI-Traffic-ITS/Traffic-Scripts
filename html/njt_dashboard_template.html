@@ -1,0 +1,377 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NJ Transit Bus Performance</title>
+<meta name="description" content="On-time performance, schedule adherence, stop performance, load profiles and AVL pings for the NJ Transit US-9 corridor routes, spring 2025.">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/plotly.js-dist-min@2.35.2/plotly.min.js"></script>
+<style>
+  :root {
+    --surface: #fcfcfb; --surface-2: #f3f2ef; --border: #e6e5e1;
+    --text: #0b0b0b; --text-2: #52514e; --muted: #8a8985;
+    --s1: #2a78d6; --s2: #eb6834; --s3: #1baf7a; --s4: #eda100; --s5: #e87ba4;
+    --seq-lo: #cde2fb; --seq-hi: #0d366b;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--surface); color: var(--text);
+    font: 14px/1.45 -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
+  header { padding: 14px 16px 8px; border-bottom: 1px solid var(--border); }
+  header h1 { margin: 0; font-size: 18px; font-weight: 600; }
+  header p { margin: 4px 0 0; color: var(--text-2); font-size: 12.5px; }
+  .filters { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: flex-end;
+    padding: 10px 16px; background: var(--surface-2); border-bottom: 1px solid var(--border); }
+  .filters label { display: flex; flex-direction: column; gap: 3px; font-size: 11.5px; color: var(--text-2); }
+  .filters select, .filters button { font: inherit; font-size: 13px; padding: 5px 8px; border: 1px solid var(--border);
+    border-radius: 6px; background: var(--surface); color: var(--text); }
+  .filters button { cursor: pointer; }
+  .filters button:hover { border-color: var(--s1); }
+  .filters .group { display: flex; gap: 8px; align-items: center; font-size: 12.5px; }
+  .filters .group label { flex-direction: row; align-items: center; gap: 4px; color: var(--text); }
+  .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; padding: 12px 16px; }
+  .kpi { background: var(--surface-2); border-radius: 8px; padding: 10px 12px; }
+  .kpi .v { font-size: 22px; font-weight: 600; letter-spacing: -0.01em; }
+  .kpi .l { font-size: 11.5px; color: var(--text-2); }
+  .grid { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 12px; padding: 0 16px 16px; }
+  .panel { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; min-width: 0; }
+  .panel h2 { margin: 0 0 6px; font-size: 13.5px; font-weight: 600; }
+  .panel h2 span { color: var(--muted); font-weight: 400; }
+  #map { height: 560px; border-radius: 6px; }
+  .chart { width: 100%; height: 250px; }
+  .legend { font-size: 11px; color: var(--text-2); display: flex; gap: 8px; align-items: center; margin-top: 6px; }
+  .legend .bar { flex: 0 0 120px; height: 8px; border-radius: 4px; background: linear-gradient(90deg, var(--seq-lo), var(--seq-hi)); }
+  .legend .sw { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 3px; vertical-align: -1px; }
+  table { border-collapse: collapse; width: 100%; font-size: 12px; }
+  th, td { padding: 4px 6px; border-bottom: 1px solid var(--border); text-align: right; white-space: nowrap; }
+  th { position: sticky; top: 0; background: var(--surface-2); cursor: pointer; color: var(--text-2); font-weight: 600; user-select: none; }
+  th:first-child, td:first-child, th.l, td.l { text-align: left; }
+  .tablewrap { max-height: 420px; overflow: auto; border: 1px solid var(--border); border-radius: 6px; }
+  tr:hover td { background: var(--surface-2); }
+  .full { grid-column: 1 / -1; }
+  .empty { padding: 40px; text-align: center; color: var(--muted); }
+  .leaflet-popup-content { font-size: 12px; line-height: 1.4; }
+  .leaflet-popup-content b { font-weight: 600; }
+  @media (max-width: 1000px) { .grid { grid-template-columns: 1fr; } #map { height: 420px; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>NJ Transit bus performance, US-9 corridor routes</h1>
+  <p id="subtitle">Loading…</p>
+</header>
+
+<div class="filters">
+  <label>Route <select id="fRoute"></select></label>
+  <label>Direction <select id="fDir"><option value="all">Both</option><option>Inbound</option><option>Outbound</option></select></label>
+  <label>Day type <select id="fDay"></select></label>
+  <label>Period <select id="fPeriod"></select></label>
+  <label>Colour stops by <select id="fColor">
+    <option value="ontime">On-time share (timepoints)</option>
+    <option value="med_dev_min">Median deviation (min)</option>
+    <option value="boardings">Boardings</option>
+    <option value="alightings">Alightings</option>
+    <option value="med_dwell_s">Median dwell (s)</option>
+    <option value="avg_load">Avg load leaving</option>
+  </select></label>
+  <div class="group">
+    <label><input type="checkbox" id="lStops" checked> Stops</label>
+    <label><input type="checkbox" id="lLines" checked> Route lines</label>
+    <label><input type="checkbox" id="lPings"> AVL pings</label>
+    <label><input type="checkbox" id="lPingSpeed" checked> pings by speed</label>
+  </div>
+  <div class="group">
+    <button id="dlStops">Download stops CSV</button>
+    <button id="dlTrips">Download trips CSV</button>
+    <button id="dlPings">Download pings CSV</button>
+    <button id="dlLoad">Download load profile CSV</button>
+  </div>
+</div>
+
+<div class="kpis" id="kpis"></div>
+
+<div class="grid">
+  <div class="panel">
+    <h2>Map <span id="mapNote"></span></h2>
+    <div id="map"></div>
+    <div class="legend" id="mapLegend"></div>
+  </div>
+  <div class="panel">
+    <h2>Load profile <span id="loadNote"></span></h2>
+    <div id="cLoad" class="chart"></div>
+    <h2 style="margin-top:10px">On-time / early / late by hour <span>(timepoints)</span></h2>
+    <div id="cOtp" class="chart"></div>
+  </div>
+  <div class="panel">
+    <h2>Daily on-time share <span>(timepoint arrivals, weighted)</span></h2>
+    <div id="cDaily" class="chart"></div>
+  </div>
+  <div class="panel">
+    <h2>Trip travel time <span>(observed vs scheduled, first to last timepoint)</span></h2>
+    <div id="cTT" class="chart"></div>
+  </div>
+  <div class="panel full">
+    <h2>Stop performance <span id="tableNote"></span></h2>
+    <div class="tablewrap"><table id="tStops"><thead></thead><tbody></tbody></table></div>
+  </div>
+</div>
+
+<script>
+const DATA = /*__DATA__*/null;
+
+(function () {
+  if (!DATA) { document.body.innerHTML = '<div class="empty">No data embedded. Run scripts/python/njt_build_dashboard.py to produce the filled dashboard.</div>'; return; }
+
+  const css = getComputedStyle(document.documentElement);
+  const C = { s1: css.getPropertyValue('--s1').trim(), s2: css.getPropertyValue('--s2').trim(), s3: css.getPropertyValue('--s3').trim(),
+              s4: css.getPropertyValue('--s4').trim(), s5: css.getPropertyValue('--s5').trim(),
+              text: css.getPropertyValue('--text').trim(), text2: css.getPropertyValue('--text-2').trim(),
+              grid: css.getPropertyValue('--border').trim(), surface: css.getPropertyValue('--surface').trim() };
+  const SEQ = ['#cde2fb','#9ec5f4','#6da7ec','#3987e5','#2a78d6','#1c5cab','#104281','#0d366b'];
+  const PERIOD_COLORS = { early: C.s1, am: C.s2, mid: C.s3, pm: C.s4, eve: C.s5 };
+  const M = DATA.meta;
+  const SC = Object.fromEntries(DATA.stop_cols.map((c, i) => [c, i]));
+  const TC = Object.fromEntries(DATA.trip_cols.map((c, i) => [c, i]));
+  const PK = Object.fromEntries(DATA.ping_keys.map((k, i) => [k, i + 2]));
+  const fmt = { pct: v => v == null ? '–' : (v * 100).toFixed(0) + '%', n: v => v == null ? '–' : v.toLocaleString(),
+                f1: v => v == null ? '–' : v.toFixed(1), i: v => v == null ? '–' : Math.round(v).toString() };
+
+  document.getElementById('subtitle').textContent =
+    `${M.date_min} to ${M.date_max} · on-time window ${M.early_min} to +${M.late_min} min · ${M.avl_pings.toLocaleString()} AVL pings from ${M.avl_vehicles} vehicles · built ${M.generated}`;
+
+  // ---- filters
+  const $ = id => document.getElementById(id);
+  const fRoute = $('fRoute'), fDir = $('fDir'), fDay = $('fDay'), fPeriod = $('fPeriod'), fColor = $('fColor');
+  fRoute.innerHTML = '<option value="all">All routes</option>' + DATA.routes.map(r => `<option value="${r.r}">${r.r} · ${r.name.replace(/^\d+:\s*/, '')} (${r.trips} trips)</option>`).join('');
+  fRoute.value = String(DATA.routes[0].r);
+  fDay.innerHTML = DATA.daytypes.map(d => `<option value="${d[0]}">${d[1]}</option>`).join('');
+  fPeriod.innerHTML = DATA.periods.map(p => `<option value="${p[0]}">${p[1]}</option>`).join('');
+  const state = () => ({ route: fRoute.value, dir: fDir.value, day: fDay.value, period: fPeriod.value, color: fColor.value });
+  const periodHours = { all: [0, 24], early: [0, 6], am: [6, 9], mid: [9, 15], pm: [15, 19], eve: [19, 24] };
+  const routeName = r => { const x = DATA.routes.find(o => o.r === +r); return x ? x.name : String(r); };
+
+  // ---- map
+  const map = L.map('map', { preferCanvas: true }).setView([40.36, -74.25], 10);
+  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors', maxZoom: 19, opacity: 0.75 }).addTo(map);
+  const gLines = L.layerGroup().addTo(map), gStops = L.layerGroup().addTo(map), gPings = L.layerGroup();
+  let fitted = false;
+
+  function seqColor(v, lo, hi) {
+    if (v == null) return '#bdbcb7';
+    const t = Math.max(0, Math.min(1, (v - lo) / ((hi - lo) || 1)));
+    return SEQ[Math.min(SEQ.length - 1, Math.floor(t * SEQ.length))];
+  }
+  function quantile(arr, q) { if (!arr.length) return null; const a = [...arr].sort((x, y) => x - y); return a[Math.min(a.length - 1, Math.floor(q * (a.length - 1)))]; }
+
+  function filteredStops(s) {
+    return DATA.stops.filter(x => (s.route === 'all' || x[SC.route] === +s.route) && (s.dir === 'all' || x[SC.direction] === s.dir)
+      && x[SC.daytype] === s.day && x[SC.period] === s.period && x[SC.lat] != null && x[SC.lon] != null);
+  }
+  function filteredTrips(s) {
+    return DATA.trips.filter(x => (s.route === 'all' || x[TC.route] === +s.route) && (s.dir === 'all' || x[TC.direction] === s.dir)
+      && (s.day === 'all' || x[TC.daytype] === s.day) && (s.period === 'all' || x[TC.period] === s.period));
+  }
+
+  function drawMap(s, stops) {
+    gLines.clearLayers(); gStops.clearLayers(); gPings.clearLayers();
+    // route lines: patterns of the selected route(s)
+    if ($('lLines').checked) {
+      DATA.patterns.filter(p => (s.route === 'all' || p.r === +s.route) && (s.dir === 'all' || p.d === s.dir)).forEach(p => {
+        L.polyline(p.pts.filter(q => q[0] != null && q[1] != null), { color: p.d === 'Inbound' ? C.s1 : C.s2, weight: 2, opacity: 0.45 }).addTo(gLines)
+          .bindTooltip(`Route ${p.r} ${p.d}, pattern ${p.p} (${p.trips} trips)`, { sticky: true });
+      });
+    }
+    // stops
+    const metric = s.color, mi = SC[metric];
+    const vals = stops.map(x => x[mi]).filter(v => v != null);
+    const lo = quantile(vals, 0.05), hi = quantile(vals, 0.95);
+    if ($('lStops').checked) {
+      const maxOn = Math.max(1, ...stops.map(x => x[SC.boardings] / x[SC.trips]));
+      stops.forEach(x => {
+        const perTrip = x[SC.boardings] / x[SC.trips];
+        const rad = 3 + 9 * Math.sqrt(perTrip / maxOn);
+        const c = seqColor(x[mi], lo, hi);
+        const m = L.circleMarker([x[SC.lat], x[SC.lon]], { radius: rad, color: C.surface, weight: 1, fillColor: c, fillOpacity: 0.85 });
+        m.bindPopup(`<b>${x[SC.stop_desc]}</b><br>Route ${x[SC.route]} ${x[SC.direction]} · stop ${x[SC.stop_id]} · seq ${x[SC.seq]}${x[SC.timepoint] ? ' · timepoint' : ''}<br>
+          Trips ${fmt.n(x[SC.trips])} · served ${fmt.pct(x[SC.served_share])}<br>
+          Boardings ${fmt.n(x[SC.boardings])} (${fmt.f1(perTrip)}/trip) · Alightings ${fmt.n(x[SC.alightings])}<br>
+          Dwell median ${fmt.i(x[SC.med_dwell_s])} s · p90 ${fmt.i(x[SC.p90_dwell_s])} s<br>
+          Load leaving avg ${fmt.f1(x[SC.avg_load])} · p90 ${fmt.i(x[SC.p90_load])}<br>
+          ${x[SC.n_tp] ? `On-time ${fmt.pct(x[SC.ontime])} · early ${fmt.pct(x[SC.early])} · late ${fmt.pct(x[SC.late])} · median dev ${fmt.f1(x[SC.med_dev_min])} min (n=${x[SC.n_tp]})` : 'Not a timepoint'}`);
+        m.addTo(gStops);
+      });
+    }
+    // pings
+    let pingNote = '';
+    if ($('lPings').checked) {
+      const key = s.day === 'weekend' ? 'weekend' : (s.period === 'all' ? 'all' : s.period);
+      const ki = PK[key], bySpeed = $('lPingSpeed').checked;
+      const cells = DATA.pings.filter(p => p[ki]);
+      const nmax = quantile(cells.map(p => p[ki][0]), 0.98) || 1;
+      cells.forEach(p => {
+        const [n, veh, spd, stopped] = p[ki];
+        const c = bySpeed ? seqColor(spd, 0, 80) : seqColor(Math.log10(n + 1), 0, Math.log10(nmax + 1));
+        L.circleMarker([p[0], p[1]], { radius: 2.2, stroke: false, fillColor: c, fillOpacity: 0.75 })
+          .bindTooltip(`${n.toLocaleString()} pings · ${veh} vehicles · median moving speed ${spd == null ? '–' : spd + ' km/h'} · stopped ${fmt.pct(stopped)}`)
+          .addTo(gPings);
+      });
+      if (!map.hasLayer(gPings)) gPings.addTo(map);
+      gPings.eachLayer(l => l.bringToBack && l.bringToBack());
+      pingNote = ` · pings: ${key === 'all' ? 'all days' : key === 'weekend' ? 'weekend' : 'weekday ' + key} (${cells.length.toLocaleString()} cells)`;
+    } else if (map.hasLayer(gPings)) map.removeLayer(gPings);
+
+    const label = fColor.options[fColor.selectedIndex].text;
+    const f = metric === 'ontime' ? fmt.pct : (metric === 'med_dev_min' ? fmt.f1 : fmt.i);
+    $('mapLegend').innerHTML = `<span>${label}:</span> <span>${f(lo)}</span><div class="bar"></div><span>${f(hi)}</span>
+      <span style="margin-left:10px">size = boardings per trip</span>
+      <span style="margin-left:10px"><i class="sw" style="background:${C.s1}"></i>Inbound <i class="sw" style="background:${C.s2}"></i>Outbound lines</span>
+      ${$('lPings').checked ? `<span style="margin-left:10px">pings: ${$('lPingSpeed').checked ? 'light = slow, dark = fast (0-80 km/h)' : 'dark = more pings'}</span>` : ''}`;
+    $('mapNote').textContent = `${stops.length} stops${pingNote}`;
+    if (!fitted && stops.length) { map.fitBounds(L.latLngBounds(stops.map(x => [x[SC.lat], x[SC.lon]])).pad(0.05)); fitted = true; }
+  }
+
+  // ---- charts
+  const base = { paper_bgcolor: C.surface, plot_bgcolor: C.surface, font: { color: C.text2, size: 11 },
+    margin: { l: 48, r: 10, t: 6, b: 36 }, legend: { orientation: 'h', y: 1.12, x: 0, font: { size: 10.5 } },
+    xaxis: { gridcolor: C.grid, zeroline: false }, yaxis: { gridcolor: C.grid, zeroline: false }, hovermode: 'x unified' };
+  const cfg = { displaylogo: false, responsive: true, modeBarButtonsToRemove: ['lasso2d', 'select2d'] };
+  const deep = o => JSON.parse(JSON.stringify(o));
+
+  let currentLoad = null;
+  function drawLoad(s) {
+    const el = $('cLoad');
+    if (s.route === 'all') { Plotly.purge(el); el.innerHTML = '<div class="empty">Select a single route to see its load profile.</div>'; $('loadNote').textContent = ''; currentLoad = null; return; }
+    el.innerHTML = '';
+    const dir = s.dir === 'all' ? 'Inbound' : s.dir;
+    let cands = DATA.load.filter(l => l.r === +s.route && l.d === dir && l.dt === s.day && l.pk === s.period);
+    if (!cands.length) { cands = DATA.load.filter(l => l.r === +s.route && l.d === dir && l.dt === 'all' && l.pk === 'all'); }
+    if (!cands.length) { Plotly.purge(el); el.innerHTML = '<div class="empty">No pattern with 20+ trips for this selection.</div>'; $('loadNote').textContent = ''; currentLoad = null; return; }
+    const L_ = cands.reduce((a, b) => a.trips >= b.trips ? a : b);
+    currentLoad = L_;
+    const x = L_.rows.map(r => r[0]), names = L_.rows.map(r => r[1]);
+    const traces = [
+      { type: 'bar', x, y: L_.rows.map(r => r[2]), name: 'Avg boardings', marker: { color: C.s1 }, text: names, hovertemplate: '%{text}<br>on %{y:.1f}<extra></extra>' },
+      { type: 'bar', x, y: L_.rows.map(r => -r[3]), name: 'Avg alightings', marker: { color: C.s2 }, text: names, hovertemplate: '%{text}<br>off %{y:.1f}<extra></extra>' },
+      { type: 'scatter', mode: 'lines', x, y: L_.rows.map(r => r[5]), name: 'p90 load', line: { color: C.s1, width: 1, dash: 'dot' }, hovertemplate: 'p90 %{y:.0f}<extra></extra>' },
+      { type: 'scatter', mode: 'lines', x, y: L_.rows.map(r => r[4]), name: 'Mean load after stop', line: { color: C.text, width: 2 }, hovertemplate: 'load %{y:.1f}<extra></extra>' },
+    ];
+    const lay = deep(base); lay.barmode = 'relative'; lay.xaxis.title = { text: 'Stop sequence', font: { size: 10.5 } }; lay.yaxis.title = { text: 'Passengers', font: { size: 10.5 } };
+    lay.shapes = [{ type: 'line', x0: x[0], x1: x[x.length - 1], y0: M.seats, y1: M.seats, line: { color: C.text2, width: 1, dash: 'dash' } }];
+    lay.annotations = [{ x: x[0], y: M.seats, text: `seats ${M.seats}`, showarrow: false, xanchor: 'left', yanchor: 'bottom', font: { size: 10, color: C.text2 } }];
+    Plotly.react(el, traces, lay, cfg);
+    $('loadNote').textContent = `route ${L_.r} ${L_.d}, pattern ${L_.p}, ${L_.trips} trips (${s.dir === 'all' ? 'showing Inbound; ' : ''}${fDay.options[fDay.selectedIndex].text}, ${fPeriod.options[fPeriod.selectedIndex].text})`;
+  }
+
+  function drawOtp(s) {
+    const rows = DATA.otp_hour.filter(x => (s.route === 'all' || x[0] === +s.route) && (s.dir === 'all' || x[1] === s.dir) && x[2] === s.day);
+    const agg = {};
+    rows.forEach(x => { const h = x[3]; agg[h] = agg[h] || { n: 0, on: 0, e: 0, l: 0 }; agg[h].n += x[4]; agg[h].on += x[5] * x[4]; agg[h].e += x[6] * x[4]; agg[h].l += x[7] * x[4]; });
+    const hs = Object.keys(agg).map(Number).sort((a, b) => a - b).filter(h => agg[h].n >= 10);
+    const tr = (k, name, col) => ({ type: 'bar', x: hs, y: hs.map(h => agg[h][k] / agg[h].n), name, marker: { color: col }, customdata: hs.map(h => agg[h].n), hovertemplate: name + ' %{y:.0%} (n=%{customdata})<extra></extra>' });
+    const lay = deep(base); lay.barmode = 'stack'; lay.yaxis.tickformat = '.0%'; lay.yaxis.range = [0, 1]; lay.xaxis.title = { text: 'Hour of day (timepoint arrival)', font: { size: 10.5 } }; lay.xaxis.dtick = 3;
+    const [h0, h1] = periodHours[s.period];
+    if (s.period !== 'all') lay.shapes = [{ type: 'rect', x0: h0 - 0.5, x1: h1 - 0.5, y0: 0, y1: 1, fillcolor: C.text2, opacity: 0.08, line: { width: 0 } }];
+    Plotly.react($('cOtp'), [tr('e', 'Early', C.s3), tr('on', 'On time', C.s1), tr('l', 'Late', C.s2)], lay, cfg);
+  }
+
+  function drawDaily(s) {
+    const rows = DATA.daily.filter(x => (s.route === 'all' || x[1] === +s.route) && (s.dir === 'all' || x[2] === s.dir));
+    const agg = {};
+    rows.forEach(x => { const d = x[0]; agg[d] = agg[d] || { n: 0, on: 0, trips: 0, b: 0 }; agg[d].n += x[5]; agg[d].on += (x[6] || 0) * x[5]; agg[d].trips += x[3]; agg[d].b += x[4]; });
+    const ds = Object.keys(agg).sort().filter(d => s.day === 'all' || (s.day === 'weekend') === ([0, 6].includes(new Date(d + 'T12:00:00').getDay())));
+    const traces = [
+      { type: 'scatter', mode: 'lines+markers', x: ds, y: ds.map(d => agg[d].n ? agg[d].on / agg[d].n : null), name: 'On-time share', line: { color: C.s1, width: 2 }, marker: { size: 5 }, customdata: ds.map(d => agg[d].n), hovertemplate: '%{y:.0%} (n=%{customdata})<extra></extra>' },
+    ];
+    const lay = deep(base); lay.yaxis.tickformat = '.0%'; lay.yaxis.range = [0, 1]; lay.xaxis.tickformat = '%b %d';
+    Plotly.react($('cDaily'), traces, lay, cfg);
+  }
+
+  function drawTT(trips) {
+    const obs = trips.map(t => t[TC.obs_tt_min]).filter(v => v != null), sch = trips.map(t => t[TC.sched_tt_min]).filter(v => v != null);
+    const traces = [
+      { type: 'histogram', x: sch, name: 'Scheduled', marker: { color: C.s2 }, opacity: 0.6, xbins: { size: 5 }, hovertemplate: '%{x} min: %{y} trips<extra>Scheduled</extra>' },
+      { type: 'histogram', x: obs, name: 'Observed', marker: { color: C.s1 }, opacity: 0.7, xbins: { size: 5 }, hovertemplate: '%{x} min: %{y} trips<extra>Observed</extra>' },
+    ];
+    const lay = deep(base); lay.barmode = 'overlay'; lay.xaxis.title = { text: 'Minutes', font: { size: 10.5 } }; lay.yaxis.title = { text: 'Trips', font: { size: 10.5 } }; lay.hovermode = 'closest';
+    Plotly.react($('cTT'), traces, lay, cfg);
+  }
+
+  // ---- KPIs
+  function median(a) { return quantile(a, 0.5); }
+  function drawKpis(s, trips, stops) {
+    const obs = trips.map(t => t[TC.obs_tt_min]).filter(v => v != null), sch = trips.map(t => t[TC.sched_tt_min]).filter(v => v != null);
+    const dest = trips.map(t => t[TC.dest_dev_min]).filter(v => v != null);
+    const orig = trips.map(t => t[TC.origin_dev_min]).filter(v => v != null);
+    const onT = a => a.length ? a.filter(v => v >= M.early_min && v <= M.late_min).length / a.length : null;
+    let n = 0, on = 0; stops.forEach(x => { if (x[SC.n_tp]) { n += x[SC.n_tp]; on += x[SC.ontime] * x[SC.n_tp]; } });
+    const b = trips.reduce((a, t) => a + t[TC.boardings], 0);
+    const k = [
+      ['Trips', fmt.n(trips.length)], ['Boardings', fmt.n(b)], ['Boardings / trip', trips.length ? fmt.f1(b / trips.length) : '–'],
+      ['On-time at timepoints', n ? fmt.pct(on / n) : '–'], ['On-time departure (origin)', fmt.pct(onT(orig))], ['On-time arrival (destination)', fmt.pct(onT(dest))],
+      ['Median arrival deviation', dest.length ? fmt.f1(median(dest)) + ' min' : '–'], ['Median travel time', obs.length ? fmt.i(median(obs)) + ' min' : '–'],
+      ['Median scheduled', sch.length ? fmt.i(median(sch)) + ' min' : '–'], ['Max load (median trip)', trips.length ? fmt.i(median(trips.map(t => t[TC.max_load]))) : '–'],
+    ];
+    $('kpis').innerHTML = k.map(([l, v]) => `<div class="kpi"><div class="v">${v}</div><div class="l">${l}</div></div>`).join('');
+  }
+
+  // ---- table
+  const TCOLS = [['stop_desc', 'Stop', 'l'], ['route', 'Route'], ['direction', 'Dir', 'l'], ['seq', 'Seq'], ['trips', 'Trips'], ['boardings', 'Board'], ['alightings', 'Alight'],
+    ['served_share', 'Served %', 'pct'], ['med_dwell_s', 'Dwell med s'], ['p90_dwell_s', 'Dwell p90 s'], ['avg_load', 'Load avg', 'f1'], ['p90_load', 'Load p90'],
+    ['n_tp', 'TP obs'], ['ontime', 'On-time %', 'pct'], ['early', 'Early %', 'pct'], ['late', 'Late %', 'pct'], ['med_dev_min', 'Dev med', 'f1']];
+  let sortKey = 'boardings', sortDir = -1, tableRows = [];
+  function drawTable(stops) {
+    tableRows = stops;
+    const thead = $('tStops').querySelector('thead');
+    thead.innerHTML = '<tr>' + TCOLS.map(c => `<th class="${c[2] === 'l' ? 'l' : ''}" data-k="${c[0]}">${c[1]}${sortKey === c[0] ? (sortDir < 0 ? ' ▼' : ' ▲') : ''}</th>`).join('') + '</tr>';
+    thead.querySelectorAll('th').forEach(th => th.onclick = () => { const k = th.dataset.k; if (sortKey === k) sortDir = -sortDir; else { sortKey = k; sortDir = -1; } drawTable(tableRows); });
+    const ki = SC[sortKey];
+    const rows = [...stops].sort((a, b) => { const x = a[ki], y = b[ki]; if (x == null) return 1; if (y == null) return -1; return (x > y ? 1 : x < y ? -1 : 0) * sortDir; });
+    $('tStops').querySelector('tbody').innerHTML = rows.slice(0, 600).map(x => '<tr>' + TCOLS.map(c => {
+      const v = x[SC[c[0]]]; const f = c[2] === 'pct' ? fmt.pct : c[2] === 'f1' ? fmt.f1 : c[2] === 'l' ? (z => z) : fmt.n;
+      return `<td class="${c[2] === 'l' ? 'l' : ''}">${v == null ? '–' : f(v)}</td>`; }).join('') + '</tr>').join('');
+    $('tableNote').textContent = `${stops.length} route-direction-stop rows${stops.length > 600 ? ' (first 600 shown, download for all)' : ''} · click a header to sort`;
+  }
+
+  // ---- downloads
+  function csv(cols, rows) { const esc = v => v == null ? '' : (/[",\n]/.test(String(v)) ? '"' + String(v).replace(/"/g, '""') + '"' : String(v)); return [cols.join(','), ...rows.map(r => r.map(esc).join(','))].join('\n'); }
+  function download(name, text) { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type: 'text/csv' })); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000); }
+  const tag = s => `r${s.route}_${s.dir}_${s.day}_${s.period}`;
+  $('dlStops').onclick = () => { const s = state(); download(`njt_stops_${tag(s)}.csv`, csv(DATA.stop_cols, filteredStops(s))); };
+  $('dlTrips').onclick = () => { const s = state(); download(`njt_trips_${tag(s)}.csv`, csv(DATA.trip_cols, filteredTrips(s))); };
+  $('dlPings').onclick = () => { const s = state(); const key = s.day === 'weekend' ? 'weekend' : (s.period === 'all' ? 'all' : s.period); const ki = PK[key];
+    const rows = DATA.pings.filter(p => p[ki]).map(p => [p[0], p[1], key, ...p[ki]]);
+    download(`njt_ping_grid_${key}.csv`, csv(['lat', 'lon', 'slice', 'pings', 'vehicles', 'median_moving_kmh', 'stopped_share'], rows)); };
+  $('dlLoad').onclick = () => { if (!currentLoad) return alert('Select a single route first.'); const L_ = currentLoad;
+    download(`njt_load_r${L_.r}_${L_.d}_p${L_.p}_${L_.dt}_${L_.pk}.csv`, csv(['stop_seq', 'stop_desc', 'mean_boardings', 'mean_alightings', 'mean_load', 'p90_load'], L_.rows)); };
+
+  // ---- URL hash <-> filter state (shareable views, e.g. #route=139&dir=Inbound&period=pm&pings=1)
+  const HASH = { route: fRoute, dir: fDir, day: fDay, period: fPeriod, color: fColor };
+  const CHK = { stops: $('lStops'), lines: $('lLines'), pings: $('lPings'), pingspeed: $('lPingSpeed') };
+  function readHash() {
+    const p = new URLSearchParams(location.hash.replace(/^#/, ''));
+    for (const [k, el] of Object.entries(HASH)) { const v = p.get(k); if (v != null && [...el.options].some(o => o.value === v)) el.value = v; }
+    for (const [k, el] of Object.entries(CHK)) { const v = p.get(k); if (v != null) el.checked = v === '1'; }
+  }
+  function writeHash() {
+    const p = new URLSearchParams();
+    for (const [k, el] of Object.entries(HASH)) p.set(k, el.value);
+    for (const [k, el] of Object.entries(CHK)) p.set(k, el.checked ? '1' : '0');
+    history.replaceState(null, '', '#' + p.toString());
+  }
+
+  // ---- refresh
+  function refresh() {
+    const s = state(); const stops = filteredStops(s); const trips = filteredTrips(s);
+    drawKpis(s, trips, stops); drawMap(s, stops); drawLoad(s); drawOtp(s); drawDaily(s); drawTT(trips); drawTable(stops);
+    writeHash();
+  }
+  [...Object.values(HASH), ...Object.values(CHK)].forEach(el => el.addEventListener('change', () => {
+    if (el === fRoute) fitted = false; refresh(); }));
+  readHash();
+  refresh();
+})();
+</script>
+</body>
+</html>

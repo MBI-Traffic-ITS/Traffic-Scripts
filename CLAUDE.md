@@ -23,3 +23,7 @@ Python scripts for traffic data manipulation. Code is committed; data is not.
 - NJ Transit APC + AVL, 31 Mar - 31 May 2025. Notes in `docs/njt_mar2025_data_notes.md`.
 - Pipeline: `njt_ingest.py` -> `njt_explore_apc.py` -> `njt_explore_avl.py`.
 - Charts use `scripts/python/viz_style.py` (fixed palette, recessive axes). Keep to it.
+- Performance metrics: `njt_performance.py`; dashboard: `njt_build_dashboard.py`
+  fills `html/njt_dashboard_template.html` (keep the `/*__DATA__*/null` placeholder).
+- Shared definitions (OTP window, periods, `load_apc`, `build_trips`, metric
+  functions) are in `njt_common.py`. Add new NJT metrics there, not in scripts.

@@ -43,6 +43,10 @@ Run every script from the repo root, e.g. `python scripts/python/njt_ingest.py`.
 | `scripts/python/njt_ingest.py` | Convert the NJ Transit raw Excel/CSV files to parquet. Run once per new data drop. |
 | `scripts/python/njt_explore_apc.py` | Boarding/alighting analysis: trip travel times, dwell, load profiles, schedule deviation, charts. |
 | `scripts/python/njt_explore_avl.py` | AVL GPS ping analysis: speeds, ping intervals, corridor speed maps, overlap with APC trips. |
+| `scripts/python/njt_common.py` | Shared NJT definitions: on-time window, periods, midnight unwrapping, trip builder, OTP / stop-performance / load-profile metric functions. |
+| `scripts/python/njt_performance.py` | On-time performance, schedule adherence along the route, stop performance, and per-route load profiles. Charts + CSVs. |
+| `scripts/python/njt_build_dashboard.py` | Injects metrics and an AVL ping grid into `html/njt_dashboard_template.html` and writes the self-contained dashboard. |
+| `html/njt_dashboard_template.html` | Data-free dashboard template (Leaflet map + Plotly charts, filters, CSV downloads). Committed; the filled copy is not. |
 
 ## Datasets
 
@@ -58,13 +62,23 @@ Raw files (not committed) live in `data/raw/NJ Transit Bus Data/Mar 2025/`:
 Pipeline, in order:
 
 ```powershell
-python scripts/python/njt_ingest.py          # raw -> data/processed/njt_mar2025/{apc,avl}.parquet
-python scripts/python/njt_explore_apc.py     # -> apc_trips.parquet, apc_segments.parquet, charts, CSVs
-python scripts/python/njt_explore_avl.py     # -> avl_clean.parquet, charts, CSVs
+python scripts/python/njt_ingest.py            # raw -> data/processed/njt_mar2025/{apc,avl}.parquet
+python scripts/python/njt_explore_apc.py       # -> apc_trips.parquet, apc_segments.parquet, charts, CSVs
+python scripts/python/njt_explore_avl.py       # -> avl_clean.parquet, charts, CSVs
+python scripts/python/njt_performance.py       # -> perf_*.csv/png, perf_{trips,stops,load}.parquet
+python scripts/python/njt_build_dashboard.py   # -> outputs/reports/njt_mar2025/njt_dashboard.html
 ```
 
 Outputs land in `outputs/figures/njt_mar2025/` (PNG charts) and
-`outputs/reports/njt_mar2025/` (summary CSVs).
+`outputs/reports/njt_mar2025/` (summary CSVs and the dashboard).
+
+The dashboard is a single HTML file: open it in a browser. Filters (route,
+direction, day type, period, stop colouring, map layers) are mirrored in the
+URL hash so a view can be bookmarked, e.g.
+`njt_dashboard.html#route=139&dir=Inbound&day=weekday&period=pm&pings=1`.
+The download buttons export the currently filtered stops, trips, AVL ping grid
+and load profile as CSV. It needs internet access for the map tiles and the
+Leaflet / Plotly libraries.
 
 Column definitions, data-quality flags, key numbers, and suggested next steps:
 [docs/njt_mar2025_data_notes.md](docs/njt_mar2025_data_notes.md).
