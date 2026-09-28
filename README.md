@@ -84,7 +84,8 @@ python scripts/python/njt_build_dashboard.py   # -> outputs/reports/njt_mar2025/
 
 The dashboard is a full-screen map (60%) with a scrollable chart column
 (40%). The **Filters** button at the top left slides out a 20% drawer and
-shrinks the map to 40%. Two tabs: **Performance & ridership** (OTP, stop
+shrinks the map to 40%. Drag the divider between map and charts to change
+the split (remembered per browser; double-click to reset). Two tabs: **Performance & ridership** (OTP, stop
 performance, boardings / alightings by stop coloured by route, stop on-time
 bars, on-time pie per clicked stop, AVL pings; a 'US-9 corridor stops only'
 filter drops the New York / Jersey City / Philadelphia ends) and **US-9 corridor travel times**

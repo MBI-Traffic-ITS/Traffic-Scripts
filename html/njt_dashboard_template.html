@@ -54,7 +54,12 @@
   .mapnote { right: 10px; top: 10px; padding: 4px 8px; }
   .mapbtn { position: absolute; right: 10px; top: 36px; z-index: 800; font: inherit; font-size: 11.5px; padding: 4px 8px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); cursor: pointer; }
 
-  .charts { flex: 1 1 40%; min-width: 0; overflow-y: auto; padding: 10px 12px 24px; background: var(--surface); border-left: 1px solid var(--border); }
+  .splitter { flex: 0 0 7px; cursor: col-resize; background: var(--surface-2); border-left: 1px solid var(--border); border-right: 1px solid var(--border); position: relative; z-index: 5; }
+  .splitter::after { content: ''; position: absolute; top: 50%; left: 2px; width: 1px; height: 36px; margin-top: -18px; border-left: 1px dotted var(--muted); border-right: 1px dotted var(--muted); }
+  .splitter:hover, .splitter.drag { background: var(--s1); }
+  body.dragging { cursor: col-resize; user-select: none; }
+  body.dragging .map, body.dragging .charts { pointer-events: none; }
+  .charts { flex: 1 1 40%; min-width: 0; overflow-y: auto; padding: 10px 12px 24px; background: var(--surface); }
   .pane { display: none; } .pane.active { display: block; }
   .kpis { display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 8px; margin-bottom: 10px; }
   .kpi { background: var(--surface-2); border-radius: 8px; padding: 8px 10px; }
@@ -188,6 +193,7 @@
     <button class="mapbtn" id="fitSel">Fit to selection</button>
     <div class="mapover maplegend" id="mapLegend"></div>
   </section>
+  <div class="splitter" id="splitter" title="Drag to resize map vs. charts · double-click to reset"></div>
 
   <section class="charts" id="charts">
     <div id="pane-perf" class="pane active">
@@ -359,6 +365,26 @@ const DATA = /*__DATA__*/null;
   }
   document.querySelectorAll('.tabs button').forEach(b => b.onclick = () => setTab(b.dataset.tab));
   window.addEventListener('resize', () => { invalidateMaps(); resizeCharts(); });
+
+  // ---- draggable map / charts split (percent of the layout width; remembered per browser)
+  const mapcol = $('mapcol'), splitter = $('splitter'), layoutEl = $('layout');
+  let splitPct = null;
+  function applySplit(pct, persist = true) {
+    splitPct = pct;
+    if (pct == null) { mapcol.style.flexBasis = ''; } else { mapcol.style.flexBasis = pct + '%'; }
+    if (persist) { try { pct == null ? localStorage.removeItem('njt_split') : localStorage.setItem('njt_split', String(pct)); } catch (e) {} }
+  }
+  try { const v = localStorage.getItem('njt_split'); if (v != null && !isNaN(+v)) applySplit(+v, false); } catch (e) {}
+  let dragging = false;
+  splitter.addEventListener('mousedown', e => { dragging = true; splitter.classList.add('drag'); document.body.classList.add('dragging'); e.preventDefault(); });
+  window.addEventListener('mousemove', e => {
+    if (!dragging) return;
+    const rect = layoutEl.getBoundingClientRect(), drawerW = $('drawer').getBoundingClientRect().width;
+    const pct = Math.max(20, Math.min(80, (e.clientX - rect.left - drawerW) / rect.width * 100));
+    applySplit(Math.round(pct * 10) / 10);
+  });
+  window.addEventListener('mouseup', () => { if (!dragging) return; dragging = false; splitter.classList.remove('drag'); document.body.classList.remove('dragging'); invalidateMaps(); resizeCharts(); writeHash(); });
+  splitter.addEventListener('dblclick', () => { applySplit(null); setTimeout(() => { invalidateMaps(); resizeCharts(); writeHash(); }, 30); });
 
   // ================= maps =================
   const ESRI = 'https://server.arcgisonline.com/ArcGIS/rest/services/';
@@ -993,15 +1019,23 @@ const DATA = /*__DATA__*/null;
       });
       if (showMed) { const bs = Object.keys(bins).map(Number).sort((a, b) => a - b).filter(b => bins[b].length >= 3);
         traces.push({ type: 'scatter', mode: 'lines', x: bs.map(b => b / 10), y: bs.map(b => median(bins[b])), name: 'Median of displayed runs', line: { color: C.text, width: 3 }, hovertemplate: 'mile %{x:.1f}: median %{y:.0f} mph<extra></extra>' }); }
-      const stops = runStops(route, dd === 'Northbound' ? 'Inbound' : 'Outbound'), shown = stops.filter(st => labels === 'all' || st.tp);
-      const xr = dd === 'Northbound' ? [0, 26.5] : [26.5, 0];
+      // x-range = where the displayed runs actually have pings (the AVL extract does not cover the corridor ends)
+      let pmin = Infinity, pmax = -Infinity;
+      idx.forEach(i => { const p = RUN_PTS[i][0]; if (p.length) { pmin = Math.min(pmin, p[0], p[p.length - 1], Math.min(...p)); pmax = Math.max(pmax, Math.max(...p)); } });
+      const lo = Math.max(0, Math.floor(pmin / 100 * 2) / 2 - 0.25), hi = Math.min(26.5, Math.ceil(pmax / 100 * 2) / 2 + 0.25);
+      const xr = dd === 'Northbound' ? [lo, hi] : [hi, lo];
+      const stops = runStops(route, dd === 'Northbound' ? 'Inbound' : 'Outbound').filter(st => st.pos >= lo && st.pos <= hi);
+      // thin labels that would sit on top of each other (keep timepoints first, then others if room)
+      const minGap = (hi - lo) / 40, shownRaw = stops.filter(st => labels === 'all' || st.tp).sort((a, b) => (b.tp - a.tp) || a.pos - b.pos);
+      const kept = []; shownRaw.forEach(st => { if (!kept.some(k => Math.abs(k.pos - st.pos) < minGap)) kept.push(st); });
+      const shown = kept.sort((a, b) => a.pos - b.pos);
       const lay = deep(base); lay.margin = { l: 44, r: 10, t: labels === 'none' ? 24 : 96, b: 36 }; lay.hovermode = 'closest'; lay.showlegend = showMed; lay.legend = { orientation: 'h', y: -0.18, x: 0, font: { size: 10 } };
-      lay.xaxis = { title: { text: `Miles along US-9 from Lakewood Bus Terminal${dd === 'Southbound' ? ' (axis reversed: travel reads left → right)' : ''}`, font: { size: 10 } }, range: xr, gridcolor: C.grid, zeroline: false, dtick: 2 };
+      lay.xaxis = { title: { text: `Miles along US-9 from Lakewood Bus Terminal${dd === 'Southbound' ? ' (axis reversed: travel reads left → right)' : ''}`, font: { size: 10 } }, range: xr, gridcolor: C.grid, zeroline: false, dtick: 1 };
       lay.yaxis = { title: { text: 'Speed (mph)', font: { size: 10 } }, range: [0, 65], gridcolor: C.grid, zeroline: false };
       // stop names on a second x-axis along the top, aligned with the stop positions
       lay.xaxis2 = { overlaying: 'x', side: 'top', range: xr, tickvals: shown.map(st => st.pos), ticktext: shown.map(st => st.label.replace(/PARK\/RIDE/g, 'P&R').slice(0, 18)), tickangle: -60, tickfont: { size: 8, color: C.text2 }, showgrid: false, zeroline: false, visible: labels !== 'none' };
       traces.push({ type: 'scatter', x: [xr[0]], y: [null], xaxis: 'x2', showlegend: false, hoverinfo: 'skip' });
-      lay.shapes = shown.map(st => ({ type: 'line', x0: st.pos, x1: st.pos, y0: 0, y1: 65, line: { color: st.tp ? C.text2 : C.grid, width: st.tp ? 0.8 : 0.6, dash: 'dot' } }));
+      lay.shapes = stops.filter(st => labels === 'all' || st.tp).map(st => ({ type: 'line', x0: st.pos, x1: st.pos, y0: 0, y1: 65, line: { color: st.tp ? C.text2 : C.grid, width: st.tp ? 0.8 : 0.6, dash: 'dot' } }));
       lay.annotations = [{ x: dd === 'Northbound' ? 0.02 : 0.98, xref: 'paper', y: 61, text: dd === 'Northbound' ? '▶ travel direction (Lakewood → Old Bridge)' : '◀ travel direction (Old Bridge → Lakewood)', showarrow: false, xanchor: dd === 'Northbound' ? 'left' : 'right', font: { size: 11, color: C.text }, bgcolor: 'rgba(252,252,251,.85)' }];
       Plotly.react(el, traces, lay, cfg);
       $(note).textContent = `route ${route} · ${idx.length} of ${matchedHere} matched runs shown${idx.length < matchedHere ? ' (sampled evenly across dates)' : ''} · ${date === 'all' ? selText(fDay) : date}, ${selText(fPeriod)}`;
@@ -1073,6 +1107,7 @@ const DATA = /*__DATA__*/null;
     const sel = p.get('sel'); if (sel) selLinks = new Set(sel.split(',').filter(k => /^\d+-\d+$/.test(k) && CL[+k.split('-')[0]] && CL[+k.split('-')[1]]));
     const sa = p.get('spa'), sb = p.get('spb'); if (sa != null && sb != null && CL[+sa] && CL[+sb]) span = { a: +sa, b: +sb };
     const st = p.get('stop'); if (st && /^\d+\|(Inbound|Outbound)\|\d+$/.test(st)) { const [r, d, id] = st.split('|'); selStop = [+r, d, +id]; }
+    const sp = p.get('split'); if (sp != null && !isNaN(+sp) && +sp >= 20 && +sp <= 80) applySplit(+sp);
   }
   function writeHash() {
     const p = new URLSearchParams(); p.set('tab', activeTab); p.set('filters', drawerOpen ? '1' : '0');
@@ -1081,6 +1116,7 @@ const DATA = /*__DATA__*/null;
     if (selLinks.size) p.set('sel', [...selLinks].join(','));
     if (span.a != null && span.b != null) { p.set('spa', span.a); p.set('spb', span.b); }
     if (selStop) p.set('stop', selStop.join('|'));
+    if (splitPct != null) p.set('split', splitPct);
     history.replaceState(null, '', '#' + p.toString());
   }
 
