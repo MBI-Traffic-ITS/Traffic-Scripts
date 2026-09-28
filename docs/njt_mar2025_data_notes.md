@@ -178,6 +178,41 @@ Headline results, all days:
   seats on average and above capacity at p90. Outbound midday and PM peak
   loads at Old Bridge are ~45. No other route averages above 40.
 
+## 4b. US-9 corridor travel times (`njt_corridor.py`)
+
+The corridor is the US-9 centreline from Lakewood Bus Terminal to Old Bridge
+Park & Ride (40.7 km), hardcoded from the route 139 timepoints. Stops within
+2.5 km of it count as corridor stops (183 locations); this keeps the
+Freehold Center loop that the buses actually run and drops the
+Englishtown / Tennent pattern variants. Timepoint pseudo-stops and named stops
+at the same coordinates are merged into one location.
+
+| Output | Content |
+|---|---|
+| `corr_locations.csv` | corridor stop locations with km position along US-9 |
+| `corr_segment_times.csv` | stop-to-stop times (dep -> next arr) per direction, day type, period; n, median, p25/p75/p90, km, km/h |
+| `corr_trips.csv`, `corr_summary_by_period.csv` | each trip's corridor traversal: km covered, observed minutes, scheduled minutes between corridor timepoints |
+| `corr_timepoint_profile.csv` | cumulative scheduled vs observed minutes along the timepoint chain per route / direction / period |
+
+Weekday near-full traversals (>= 75% of the corridor):
+
+| Direction | Period | Trips | Observed median | Scheduled | Speed |
+|---|---|---|---|---|---|
+| Northbound | AM peak | 309 | 58 min | 60 | 41 km/h |
+| Northbound | Midday | 443 | 68 min | 65 | 36 km/h |
+| Northbound | PM peak | 308 | 69 min | 65 | 35 km/h |
+| Southbound | AM peak | 133 | 60 min | 56 | 41 km/h |
+| Southbound | Midday | 319 | 70 min | 67 | 35 km/h |
+| Southbound | PM peak | 462 | 67 min | 68 | 36 km/h |
+
+- Midday and PM corridor runs take 3-4 min longer than scheduled; early
+  morning runs are 4-7 min faster. The schedule is close to observed medians
+  but the p90 is 15-20 min above the median in every period.
+- Slowest segments per km are the terminal approaches (Lakewood Bus
+  Terminal), the Freehold downtown loop (Rt-79 / Park Ave / Main St), the
+  Freehold Raceway Mall entry, and the Union Hill Rd Park & Ride block.
+  Mid-corridor US-9 segments run 40-55 km/h.
+
 ## 5. Dashboard (`njt_build_dashboard.py`)
 
 `outputs/reports/njt_mar2025/njt_dashboard.html` is a single self-contained

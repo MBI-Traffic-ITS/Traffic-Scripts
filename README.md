@@ -45,7 +45,8 @@ Run every script from the repo root, e.g. `python scripts/python/njt_ingest.py`.
 | `scripts/python/njt_explore_avl.py` | AVL GPS ping analysis: speeds, ping intervals, corridor speed maps, overlap with APC trips. |
 | `scripts/python/njt_common.py` | Shared NJT definitions: on-time window, periods, midnight unwrapping, trip builder, OTP / stop-performance / load-profile metric functions. |
 | `scripts/python/njt_performance.py` | On-time performance, schedule adherence along the route, stop performance, and per-route load profiles. Charts + CSVs. |
-| `scripts/python/njt_build_dashboard.py` | Injects metrics and an AVL ping grid into `html/njt_dashboard_template.html` and writes the self-contained dashboard. |
+| `scripts/python/njt_corridor.py` | US-9 corridor (Lakewood to Old Bridge): stop-to-stop segment times, corridor traversal times, cumulative timepoint profiles. Charts + CSVs. |
+| `scripts/python/njt_build_dashboard.py` | Injects metrics, corridor tables and an AVL ping grid into `html/njt_dashboard_template.html` and writes the self-contained dashboard. |
 | `html/njt_dashboard_template.html` | Data-free dashboard template (Leaflet map + Plotly charts, filters, CSV downloads). Committed; the filled copy is not. |
 
 ## Datasets
@@ -66,8 +67,16 @@ python scripts/python/njt_ingest.py            # raw -> data/processed/njt_mar20
 python scripts/python/njt_explore_apc.py       # -> apc_trips.parquet, apc_segments.parquet, charts, CSVs
 python scripts/python/njt_explore_avl.py       # -> avl_clean.parquet, charts, CSVs
 python scripts/python/njt_performance.py       # -> perf_*.csv/png, perf_{trips,stops,load}.parquet
+python scripts/python/njt_corridor.py          # -> corr_*.csv/png, corr_{locs,segments,seg_agg,trips,profile}.parquet
 python scripts/python/njt_build_dashboard.py   # -> outputs/reports/njt_mar2025/njt_dashboard.html
 ```
+
+The dashboard has two tabs: **Performance & ridership** (OTP, stop
+performance, load profiles, AVL pings) and **US-9 corridor travel times**
+(stop-to-stop segment map and table, corridor travel time by entry hour,
+cumulative time along the timepoint chain, slowest segments). Both tabs share
+the route / direction / day type / period filters and open zoomed to the
+US-9 corridor.
 
 Outputs land in `outputs/figures/njt_mar2025/` (PNG charts) and
 `outputs/reports/njt_mar2025/` (summary CSVs and the dashboard).

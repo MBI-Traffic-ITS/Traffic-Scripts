@@ -153,7 +153,40 @@ for (glat, glon), row in base.iterrows():
     ping_rows.append(rec)
 log(f"ping grid cells {len(ping_rows):,} (grid {GRID} deg)")
 
+# ---------------------------------------------------------------- US-9 corridor (from njt_corridor.py)
+corr = {}
+if (PROC / "corr_locs.parquet").exists():
+    locs = pd.read_parquet(PROC / "corr_locs.parquet")
+    locs = locs[locs.in_corr]
+    seg_agg = pd.read_parquet(PROC / "corr_seg_agg.parquet")
+    ctrips = pd.read_parquet(PROC / "corr_trips.parquet")
+    prof = pd.read_parquet(PROC / "corr_profile.parquet")
+    corr_len = float(locs.pos_km.max() - locs.pos_km.min())
+    corr = {
+        "length_km": round(corr_len, 1),
+        "bbox": [[float(locs.lat.min()), float(locs.lon.min())], [float(locs.lat.max()), float(locs.lon.max())]],
+        "loc_cols": ["loc_id", "desc", "lat", "lon", "pos_km", "timepoint"],
+        "locs": [[int(x.loc_id), x.stop_desc, r(x.lat, 5), r(x.lon, 5), r(x.pos_km, 2), bool(x.is_tp)] for x in locs.itertuples(index=False)],
+        "seg_cols": ["from_loc", "to_loc", "dir", "route", "daytype", "period", "n", "trips", "med_s", "p25_s", "p75_s", "p90_s", "km", "med_kmh", "min_per_km", "med_to_dwell_s"],
+        "segs": [[int(x.from_loc), int(x.to_loc), x.dir, int(x.route), x.daytype, x.period, int(x.n), int(x.trips), r(x.med_s, 0), r(x.p25_s, 0),
+                  r(x.p75_s, 0), r(x.p90_s, 0), r(x.km, 3), r(x.med_kmh, 1), r(x.min_per_km, 2), r(x.med_to_dwell_s, 0)]
+                 for x in seg_agg.itertuples(index=False)],
+        "trip_cols": ["trip_uid", "date", "route", "direction", "dir", "daytype", "period", "start_hour", "bus", "from_desc", "to_desc", "km",
+                      "obs_min", "kmh", "tp_from_desc", "tp_to_desc", "tp_km", "tp_obs_min", "tp_sched_min", "boardings", "max_load"],
+        "trips": [[x.trip_uid, x.service_date.strftime("%Y-%m-%d"), int(x.route), x.direction, x.dir, x.daytype, x.period,
+                   int(x.start_hour) if pd.notna(x.start_hour) else None, int(x.bus) if pd.notna(x.bus) else None,
+                   x.from_desc, x.to_desc, r(x.km, 1), r(x.obs_min, 1), r(x.kmh, 1), x.tp_from_desc, x.tp_to_desc, r(x.tp_km, 1),
+                   r(x.tp_obs_min, 1), r(x.tp_sched_min, 1), int(x.boardings), int(x.max_load)] for x in ctrips.itertuples(index=False)],
+        "prof_cols": ["route", "direction", "pattern", "daytype", "period", "idx", "loc_id", "desc", "pos_km", "n", "cum_sched", "cum_obs", "cum_p25", "cum_p75"],
+        "profile": [[int(x.route), x.direction, int(x.pattern), x.daytype, x.period, int(x.idx), int(x.loc_id), x.stop_desc, r(x.pos_km, 2), int(x.n),
+                     r(x.cum_sched_min, 1), r(x.cum_obs_min, 1), r(x.cum_p25_min, 1), r(x.cum_p75_min, 1)] for x in prof.itertuples(index=False)],
+    }
+    log(f"corridor: {len(corr['locs'])} locs, {len(corr['segs']):,} segment rows, {len(corr['trips']):,} traversals, {len(corr['profile']):,} profile rows")
+else:
+    log("corridor tables not found; run njt_corridor.py first (dashboard corridor tab will be empty)")
+
 payload = {
+    "corridor": corr,
     "meta": {"generated": datetime.now().strftime("%Y-%m-%d %H:%M"),
              "date_min": trips.service_date.min().strftime("%Y-%m-%d"),
              "date_max": trips.service_date.max().strftime("%Y-%m-%d"),

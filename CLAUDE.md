@@ -27,3 +27,6 @@ Python scripts for traffic data manipulation. Code is committed; data is not.
   fills `html/njt_dashboard_template.html` (keep the `/*__DATA__*/null` placeholder).
 - Shared definitions (OTP window, periods, `load_apc`, `build_trips`, metric
   functions) are in `njt_common.py`. Add new NJT metrics there, not in scripts.
+- US-9 corridor analysis: `njt_corridor.py` (centreline hardcoded there; run
+  before `njt_build_dashboard.py` so the corridor tab has data).
+- Dashboard map basemaps are Esri tile services; OSM tiles block file:// pages.
