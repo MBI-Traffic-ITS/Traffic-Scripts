@@ -83,10 +83,12 @@ python scripts/python/njt_build_dashboard.py   # -> outputs/reports/njt_mar2025/
 The dashboard is a full-screen map (60%) with a scrollable chart column
 (40%). The **Filters** button at the top left slides out a 20% drawer and
 shrinks the map to 40%. Two tabs: **Performance & ridership** (OTP, stop
-performance, boardings / alightings by stop coloured by route, on-time pie
-per clicked stop, AVL pings) and **US-9 corridor travel times**
+performance, boardings / alightings by stop coloured by route, stop on-time
+bars, on-time pie per clicked stop, AVL pings; a 'US-9 corridor stops only'
+filter drops the New York / Jersey City / Philadelphia ends) and **US-9 corridor travel times**
 (stop-to-stop segment map and table, corridor travel time by entry hour,
-cumulative time along the timepoint chain, slowest segments).
+cumulative time along the timepoint chain, slowest segments). Every chart
+has a ? icon explaining what it shows and how it is computed.
 
 **Segment selection** (corridor tab, modelled on BusExplorer): click segments
 on the map, or switch to span mode and click two stops. The page computes,

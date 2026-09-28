@@ -80,6 +80,11 @@
   .leaflet-popup-content { font-size: 12px; line-height: 1.4; }
   .leaflet-popup-content b { font-weight: 600; }
   code { font-size: 11px; background: var(--surface-2); padding: 1px 4px; border-radius: 3px; }
+  .help { display: inline-block; width: 15px; height: 15px; border-radius: 50%; background: var(--surface-2); border: 1px solid var(--border); color: var(--text-2);
+    font-size: 10px; font-style: normal; font-weight: 600; text-align: center; line-height: 13px; margin-left: 5px; cursor: help; vertical-align: 1px; position: relative; }
+  .help:hover { border-color: var(--s1); color: var(--s1); }
+  .help:hover::after { content: attr(data-help); position: absolute; left: 0; top: 20px; z-index: 900; width: 320px; padding: 8px 10px; background: var(--text); color: #fff;
+    font-size: 11.5px; font-weight: 400; line-height: 1.4; text-align: left; border-radius: 6px; white-space: normal; box-shadow: 0 4px 14px rgba(0,0,0,.25); }
   @media (max-width: 900px) {
     html, body { overflow: auto; }
     .layout { flex-direction: column; height: auto; }
@@ -112,6 +117,7 @@
       <label>Basemap <select id="fBase">
         <option value="gray">Light gray (Esri)</option><option value="streets">Streets (Esri)</option><option value="imagery">Imagery (Esri)</option><option value="none">None</option>
       </select></label>
+      <label class="chk"><input type="checkbox" id="fUs9" checked> US-9 corridor stops only <i class="help" data-help="Keeps only stops within 1.5 mi of US-9 between Lakewood Bus Terminal and Old Bridge Park &amp; Ride (this includes the Freehold Center loop the buses run). Everything else — Port Authority, Jersey City, Newark, Philadelphia — is dropped from the map, the stop charts and the stop table. Trip-level KPIs and trip travel times are unaffected.">?</i></label>
 
       <div class="tabonly perf show" id="drawerPerf">
         <h3>Map</h3>
@@ -171,13 +177,13 @@
   <section class="charts" id="charts">
     <div id="pane-perf" class="pane active">
       <div class="kpis" id="kpis"></div>
-      <div class="panel" id="stopPanel"><h2>Selected stop <span id="stopNote">click a stop on the map</span></h2>
+      <div class="panel" id="stopPanel"><h2>Selected stop <span id="stopNote">click a stop on the map</span><i class="help" data-help="Click any stop on the map. Timepoints (dark outline) have a schedule, so they get an early / on-time / late pie: departure at the trip's first timepoint, arrival elsewhere, compared with the scheduled time. On time = within -1 / +5 minutes.">?</i></h2>
         <div style="display:flex;gap:12px;align-items:flex-start;flex-wrap:wrap">
           <div id="cStopPie" style="width:190px;height:190px;flex:0 0 190px"></div>
           <div id="stopDetail" style="flex:1;min-width:200px;font-size:12px;line-height:1.6;color:var(--text-2)"></div>
         </div>
       </div>
-      <div class="panel"><h2>Boardings &amp; alightings by stop <span id="baNote"></span></h2>
+      <div class="panel"><h2>Boardings &amp; alightings by stop <span id="baNote"></span><i class="help" data-help="Passenger counts from the APC feed for the current filters. Bars to the right (solid) are boardings, to the left (hatched) alightings, stacked by route so a shared stop shows which routes carry the riders. 'Corridor' view orders stops along US-9 in the direction of travel; 'stop sequence' view shows every stop of one route in order, including the New York / Jersey City ends. Toggle totals vs. average per trip.">?</i></h2>
         <div class="btnrow" style="margin:0 0 6px">
           <select id="fBAMetric" style="font:inherit;font-size:12px;padding:4px 6px;border:1px solid var(--border);border-radius:6px;background:var(--surface)">
             <option value="total">Totals over the period</option><option value="per_trip">Average per trip</option>
@@ -187,10 +193,12 @@
           </select>
         </div>
         <div class="chartwrap"><div id="cBA" class="chart" style="height:320px"></div><div class="msg" id="cBAMsg"></div></div></div>
-      <div class="panel"><h2>On-time / early / late by hour <span>(timepoints)</span></h2><div id="cOtp" class="chart"></div></div>
-      <div class="panel"><h2>Daily on-time share <span>(timepoint arrivals, weighted)</span></h2><div id="cDaily" class="chart" style="height:200px"></div></div>
-      <div class="panel"><h2>Trip travel time <span>(observed vs scheduled, first to last timepoint)</span></h2><div id="cTT" class="chart" style="height:200px"></div></div>
-      <div class="panel"><h2>Stop performance <span id="tableNote"></span></h2>
+      <div class="panel"><h2>Stop on-time performance <span id="sotpNote"></span><i class="help" data-help="For each timepoint stop in the current filters: the share of observations that were early (&lt; -1 min), on time (-1 to +5 min) or late (&gt; +5 min) relative to schedule. Rows are ordered along US-9 in the direction of travel (or by stop sequence for a single route). Only timepoints have a schedule, so other stops are not shown. Hover for the observation count and median deviation.">?</i></h2>
+        <div class="chartwrap"><div id="cSotp" class="chart" style="height:320px"></div><div class="msg" id="cSotpMsg"></div></div></div>
+      <div class="panel"><h2>On-time / early / late by hour <span>(timepoints)</span><i class="help" data-help="All timepoint observations for the current filters, grouped by the hour the bus arrived at the timepoint. Shows when in the day lateness builds up. The shaded band marks the selected period.">?</i></h2><div id="cOtp" class="chart"></div></div>
+      <div class="panel"><h2>Daily on-time share <span>(timepoint arrivals, weighted)</span><i class="help" data-help="On-time share across all timepoint observations for each service date, weighted by observation count. Weekend points rest on far fewer trips.">?</i></h2><div id="cDaily" class="chart" style="height:200px"></div></div>
+      <div class="panel"><h2>Trip travel time <span>(observed vs scheduled, first to last timepoint)</span><i class="help" data-help="Histogram of end-to-end trip time for trips in the current filters: observed (first departure to last arrival) vs. the scheduled time between the trip's first and last timepoints. This is the whole trip, including the highway run to New York, not just the US-9 corridor.">?</i></h2><div id="cTT" class="chart" style="height:200px"></div></div>
+      <div class="panel"><h2>Stop performance table <span id="tableNote"></span><i class="help" data-help="One row per route × direction × stop for the current filters. Trips = trips scheduled to pass; served = share with any boarding or alighting; dwell excludes terminals; TP obs / on-time / early / late / dev apply to timepoints only. Click a header to sort; download from the Filters drawer.">?</i></h2>
         <div class="tablewrap"><table id="tStops"><thead></thead><tbody></tbody></table></div></div>
     </div>
 
@@ -198,11 +206,11 @@
       <div class="note" id="corrNote"></div>
       <div class="kpis" id="kpis2"></div>
       <div class="panel" id="selPanel">
-        <h2>Selected segments <span id="selTitle"></span></h2>
+        <h2>Selected segments <span id="selTitle"></span><i class="help" data-help="Travel time over just the links you selected on the map (click links, or click two stops in span mode). 'Trips covering all' are trips that traversed every selected link (or ≥ 90% of the span); their time is the sum of their times on those links only. This is a subset of the corridor — compare with 'Whole-corridor travel time' below, which is Lakewood to Old Bridge.">?</i></h2>
         <div class="kpis" id="kpis3"></div>
-        <h2>Travel time by route <span>(trips covering the whole selection; bar = median, whisker = p25–p75)</span></h2><div id="cSelRoute" class="chart" style="height:200px"></div>
-        <h2>Travel time by entry hour <span>(all hours, selected period shaded; median, IQR band)</span></h2><div id="cSelHour" class="chart" style="height:200px"></div>
-        <h2>Per route and link <span id="selTableNote"></span></h2>
+        <h2>Selection travel time by route <span>(trips covering the whole selection; bar = median, whisker = p25–p75)</span><i class="help" data-help="Median time over the selected links for each route, with the interquartile range as whiskers. Hover for mean, p90 and trip count.">?</i></h2><div id="cSelRoute" class="chart" style="height:200px"></div>
+        <h2>Selection travel time by entry hour <span>(all hours, selected period shaded; median, IQR band)</span><i class="help" data-help="Median time over the selected links by the hour the trip entered the first selected link. Always shows the full day; the shaded band is the period chosen in the filters (the KPIs and tables above use only that period).">?</i></h2><div id="cSelHour" class="chart" style="height:200px"></div>
+        <h2>Per route and link <span id="selTableNote"></span><i class="help" data-help="Statistics for every trip that used each selected link (not only trips covering the whole selection), per route and for all routes together.">?</i></h2>
         <div class="tablewrap" style="max-height:260px"><table id="tSel"><thead></thead><tbody></tbody></table></div>
         <div class="btnrow">
           <button id="dlSelTimes2">Download per-trip times</button>
@@ -213,7 +221,7 @@
         </div>
       </div>
       <div class="panel">
-        <h2>Segment × hour heat map <span id="heatNote"></span></h2>
+        <h2>Segment × hour heat map <span id="heatNote"></span><i class="help" data-help="Each row is one stop-to-stop link along US-9 (ordered in the direction of travel), each column an hour of departure from the first stop. Cell colour is the median segment time (or the metric you pick). Red = slow. The box outlines the period chosen in the filters; the heat map itself always covers all hours. Scope switches between all links and the selected links.">?</i></h2>
         <div class="btnrow" style="margin:0 0 6px">
           <select id="fHeatMetric" style="font:inherit;font-size:12px;padding:4px 6px;border:1px solid var(--border);border-radius:6px;background:var(--surface)">
             <option value="med_s">Median segment time (s)</option><option value="min_per_mi">Minutes per mile</option>
@@ -227,12 +235,12 @@
         <div id="cHeatNB" class="chart" style="height:260px"></div>
         <div id="cHeatSB" class="chart" style="height:260px"></div>
       </div>
-      <div class="panel"><h2>Corridor travel time by entry hour <span>(all hours, selected period shaded; median, IQR; dashed = scheduled between corridor timepoints)</span></h2><div id="cCorrTT" class="chart"></div></div>
-      <div class="panel"><h2>Cumulative time along corridor timepoints <span id="profNote"></span></h2>
+      <div class="panel"><h2>Whole-corridor travel time by entry hour <span>(all hours, selected period shaded; median, IQR; dashed = scheduled between corridor timepoints)</span><i class="help" data-help="The corridor is US-9 from Lakewood Bus Terminal (mile 0) to Old Bridge Park &amp; Ride (mile 25.9). A 'traversal' is a trip that covered at least the traversal length set in the filters (default 15 mi). Its time runs from departure at its first corridor stop to arrival at its last, plotted against the hour it entered the corridor. Dashed = scheduled time between the trip's first and last corridor timepoints. Unlike the selection charts, this is not limited to chosen links.">?</i></h2><div id="cCorrTT" class="chart"></div></div>
+      <div class="panel"><h2>Cumulative time along corridor timepoints <span id="profNote"></span><i class="help" data-help="Running total of median segment times between consecutive timepoints of the route's dominant pattern, plotted against miles along US-9. Scheduled (dashed) vs. observed per period; the gap between them shows where time is lost. Band = p25–p75 of the summed segment times.">?</i></h2>
         <div class="chartwrap"><div id="cProf" class="chart"></div><div class="msg" id="cProfMsg"></div></div></div>
-      <div class="panel"><h2>Slowest segments <span>(median minutes per mile, n ≥ 20, ≥ 0.2 mi)</span></h2><div id="cSlow" class="chart" style="height:320px"></div></div>
-      <div class="panel"><h2>Corridor travel time distribution <span>(observed, first to last corridor stop)</span></h2><div id="cCorrHist" class="chart" style="height:220px"></div></div>
-      <div class="panel"><h2>Segment table <span id="segTableNote"></span></h2>
+      <div class="panel"><h2>Slowest segments <span>(median minutes per mile, n ≥ 20, ≥ 0.2 mi)</span><i class="help" data-help="Stop-to-stop links ranked by median minutes per mile for the current filters. Terminal approaches and the Freehold Center loop usually top this list because they include layover and turning time.">?</i></h2><div id="cSlow" class="chart" style="height:320px"></div></div>
+      <div class="panel"><h2>Whole-corridor travel time distribution <span>(observed, first to last corridor stop)</span><i class="help" data-help="Histogram of whole-corridor traversal times (same trips as the chart above) by direction.">?</i></h2><div id="cCorrHist" class="chart" style="height:220px"></div></div>
+      <div class="panel"><h2>Segment table <span id="segTableNote"></span><i class="help" data-help="Every stop-to-stop link shown on the map for the current filters: distance, observations, median / p25 / p75 / p90 seconds, mph, minutes per mile, and the median dwell at the arrival stop. Segment time is departure at one stop to arrival at the next.">?</i></h2>
         <div class="tablewrap"><table id="tSegs"><thead></thead><tbody></tbody></table></div></div>
     </div>
   </section>
@@ -309,7 +317,7 @@ const DATA = /*__DATA__*/null;
   }
   $('btnFilters').onclick = () => setDrawer(!drawerOpen);
   $('mapcol').addEventListener('transitionend', () => { map.invalidateSize(); map2.invalidateSize(); });
-  function resizeCharts() { ['cStopPie', 'cBA', 'cOtp', 'cDaily', 'cTT', 'cCorrTT', 'cProf', 'cSlow', 'cCorrHist', 'cSelRoute', 'cSelHour', 'cHeatNB', 'cHeatSB'].forEach(id => { const el = $(id); if (el && el.offsetParent) { try { Plotly.Plots.resize(el); } catch (e) {} } }); }
+  function resizeCharts() { ['cStopPie', 'cBA', 'cSotp', 'cOtp', 'cDaily', 'cTT', 'cCorrTT', 'cProf', 'cSlow', 'cCorrHist', 'cSelRoute', 'cSelHour', 'cHeatNB', 'cHeatSB'].forEach(id => { const el = $(id); if (el && el.offsetParent) { try { Plotly.Plots.resize(el); } catch (e) {} } }); }
   function setTab(t) {
     activeTab = t;
     document.querySelectorAll('.tabs button').forEach(b => b.classList.toggle('active', b.dataset.tab === t));
@@ -360,9 +368,12 @@ const DATA = /*__DATA__*/null;
   }
 
   // ================= performance tab =================
+  const us9Cache = new Map();   // stop_id -> corridor loc (or null)
+  function stopLoc(x) { const k = x[SC.route] + '|' + x[SC.stop_id]; if (!us9Cache.has(k)) us9Cache.set(k, nearestLoc(x[SC.lat], x[SC.lon], 1.5)); return us9Cache.get(k); }
   function filteredStops(s) {
+    const us9 = $('fUs9').checked;
     return DATA.stops.filter(x => (s.route === 'all' || x[SC.route] === +s.route) && (s.dir === 'all' || x[SC.direction] === s.dir)
-      && x[SC.daytype] === s.day && x[SC.period] === s.period && x[SC.lat] != null && x[SC.lon] != null);
+      && x[SC.daytype] === s.day && x[SC.period] === s.period && x[SC.lat] != null && x[SC.lon] != null && (!us9 || stopLoc(x)));
   }
   function filteredTrips(s) {
     return DATA.trips.filter(x => (s.route === 'all' || x[TC.route] === +s.route) && (s.dir === 'all' || x[TC.direction] === s.dir)
@@ -447,8 +458,8 @@ const DATA = /*__DATA__*/null;
   // ---- boardings & alightings by stop, colour = route
   const ROUTE_COLOR = Object.fromEntries(DATA.routes.map((r, i) => [r.r, [C.s1, C.s2, C.s3, C.s4, C.s5, '#008300', '#4a3aa7', '#e34948'][i % 8]]));
   const CLOCS = (DATA.corridor && DATA.corridor.locs) || [];
-  function nearestLoc(lat, lon) {   // corridor location within ~150 ft of a stop, else null
-    let best = null, bd = 0.03;
+  function nearestLoc(lat, lon, maxMi = 0.03) {   // nearest corridor location within maxMi (default ~150 ft), else null
+    let best = null, bd = maxMi;
     for (const l of CLOCS) { const d = Math.hypot((l[2] - lat) * 69.05, (l[3] - lon) * 52.7); if (d < bd) { bd = d; best = l; } }
     return best;
   }
@@ -491,11 +502,32 @@ const DATA = /*__DATA__*/null;
     lay.xaxis.title = { text: metric === 'per_trip' ? 'Passengers per trip (right = boardings, left = alightings)' : 'Passengers (right = boardings, left = alightings)', font: { size: 10 } };
     lay.xaxis.tickformat = ','; lay.xaxis.zeroline = true; lay.xaxis.zerolinecolor = C.text2;
     lay.legend = { orientation: 'h', y: 1.02, yanchor: 'bottom', x: 0, font: { size: 10 } };
-    el.style.height = Math.max(220, Math.min(1600, 70 + labels.length * 14)) + 'px';
+    const h = Math.max(220, Math.min(1600, 70 + labels.length * 14)); el.style.height = h + 'px'; lay.height = h; lay.autosize = true;
     Plotly.react(el, traces, lay, cfg);
     $('baNote').textContent = `${note} · ${selText(fDay)}, ${selText(fPeriod)} · solid = boardings, hatched = alightings${s.dir === 'all' ? ' · showing Inbound; pick a direction to switch' : ''}`;
   }
   ['fBAMetric', 'fBAScope'].forEach(id => $(id).addEventListener('change', () => drawBA(state())));
+
+  // ---- stop on-time performance bars (timepoints, ordered along the corridor)
+  function drawStopOtp(s) {
+    const el = $('cSotp'), dir = s.dir === 'all' ? 'Inbound' : s.dir;
+    const tps = filteredStops({ ...s, dir }).filter(x => x[SC.n_tp] > 0);
+    const fail = text => { Plotly.react(el, [], deep(base), cfg); showMsg('cSotpMsg', text); $('sotpNote').textContent = ''; };
+    if (!tps.length) return fail('No timepoints for this selection.');
+    showMsg('cSotpMsg', '');
+    const single = s.route !== 'all';
+    const rows = tps.map(x => ({ x, l: stopLoc(x) })).filter(r => single || r.l);
+    rows.sort((a, b) => single ? a.x[SC.seq] - b.x[SC.seq] : (dir === 'Inbound' ? a.l[4] - b.l[4] : b.l[4] - a.l[4]));
+    const lab = rows.map(r => `${r.x[SC.stop_desc].replace(/PARK\/RIDE/g, 'P&R').slice(0, 24)}${single ? '' : ' · ' + r.x[SC.route]}`);
+    const mk = (k, name, col) => ({ type: 'bar', orientation: 'h', y: lab, x: rows.map(r => r.x[SC[k]]), name, marker: { color: col },
+      customdata: rows.map(r => [r.x[SC.n_tp], r.x[SC.med_dev_min], r.x[SC.route]]), hovertemplate: '%{y}<br>' + name + ' %{x:.0%} · n=%{customdata[0]} · median dev %{customdata[1]:.1f} min<extra></extra>' });
+    const lay = deep(base); lay.barmode = 'stack'; lay.margin = { l: 200, r: 10, t: 30, b: 30 }; lay.hovermode = 'closest';
+    lay.yaxis = { autorange: 'reversed', tickfont: { size: 9 }, automargin: true }; lay.xaxis.tickformat = '.0%'; lay.xaxis.range = [0, 1];
+    lay.legend = { orientation: 'h', y: 1.02, yanchor: 'bottom', x: 0, font: { size: 10 } };
+    const h = Math.max(200, Math.min(1400, 70 + rows.length * 15)); el.style.height = h + 'px'; lay.height = h;
+    Plotly.react(el, [mk('early', 'Early', OTP_COLORS.early), mk('ontime', 'On time', OTP_COLORS.ontime), mk('late', 'Late', OTP_COLORS.late)], lay, cfg);
+    $('sotpNote').textContent = `${rows.length} timepoints · ${single ? 'route ' + s.route + ' by stop sequence' : 'all routes along US-9'} · ${dir === 'Inbound' ? 'inbound / northbound' : 'outbound / southbound'} · ${selText(fDay)}, ${selText(fPeriod)}${s.dir === 'all' ? ' · showing Inbound; pick a direction to switch' : ''}`;
+  }
   function drawOtp(s) {
     const rows = DATA.otp_hour.filter(x => (s.route === 'all' || x[0] === +s.route) && (s.dir === 'all' || x[1] === s.dir) && x[2] === s.day);
     const agg = {}; rows.forEach(x => { const h = x[3]; agg[h] = agg[h] || { n: 0, on: 0, e: 0, l: 0 }; agg[h].n += x[4]; agg[h].on += x[5] * x[4]; agg[h].e += x[6] * x[4]; agg[h].l += x[7] * x[4]; });
@@ -852,7 +884,7 @@ const DATA = /*__DATA__*/null;
       lay.yaxis = { autorange: 'reversed', tickfont: { size: 9 }, automargin: true }; lay.title = { text: `${dd} · ${rows.length} links · ${label}`, font: { size: 11, color: C.text2 }, x: 0, xanchor: 'left' };
       const [h0, h1] = periodHours[s.period];
       if (s.period !== 'all') lay.shapes = [{ type: 'rect', x0: h0 - 0.5, x1: h1 - 0.5, y0: -0.5, y1: rows.length - 0.5, line: { color: C.text, width: 1.5 }, fillcolor: 'rgba(0,0,0,0)' }];
-      el.style.height = Math.max(200, Math.min(900, 70 + rows.length * 13)) + 'px';
+      const hh = Math.max(200, Math.min(900, 70 + rows.length * 13)); el.style.height = hh + 'px'; lay.height = hh;
       Plotly.react(el, [{ type: 'heatmap', x: hs, y: rows.map(r => r.label), z, customdata: cd, colorscale: scale, zmin, zmax, xgap: 1, ygap: 1, hoverongaps: false,
         colorbar: { thickness: 8, len: 0.9, tickfont: { size: 9 }, title: { text: label, font: { size: 9 } } },
         hovertemplate: '%{y}<br>hour %{x}: %{z:.1f} ' + label + '<br>n=%{customdata[0]} · median %{customdata[1]} s · %{customdata[2]} mph · %{customdata[3]} min/mi · p90 %{customdata[4]} s<extra></extra>' }], lay, cfg);
@@ -904,7 +936,7 @@ const DATA = /*__DATA__*/null;
 
   // ================= URL hash <-> state =================
   const HASH = { route: fRoute, dir: fDir, day: fDay, period: fPeriod, color: fColor, base: $('fBase'), segcolor: $('fSegColor'), minmi: $('fMinMi'), selmode: $('fSelMode') };
-  const CHK = { stops: $('lStops'), lines: $('lLines'), pings: $('lPings'), pingspeed: $('lPingSpeed'), cstops: $('lCorrStops'), cpings: $('lCorrPings') };
+  const CHK = { us9: $('fUs9'), stops: $('lStops'), lines: $('lLines'), pings: $('lPings'), pingspeed: $('lPingSpeed'), cstops: $('lCorrStops'), cpings: $('lCorrPings') };
   function readHash() {
     const p = new URLSearchParams(location.hash.replace(/^#/, ''));
     for (const [k, el] of Object.entries(HASH)) { const v = p.get(k); if (v != null && [...el.options].some(o => o.value === v)) el.value = v; }
@@ -928,7 +960,7 @@ const DATA = /*__DATA__*/null;
   // ================= refresh =================
   function refresh() {
     const s = state(), stops = filteredStops(s), trips = filteredTrips(s);
-    drawKpis(s, trips, stops); drawMap(s, stops); drawBA(s); drawOtp(s); drawDaily(s); drawTT(trips);
+    drawKpis(s, trips, stops); drawMap(s, stops); drawBA(s); drawStopOtp(s); drawOtp(s); drawDaily(s); drawTT(trips);
     makeTable('tStops', 'tableNote', TCOLS, SC, stops, stopSort, 600, 'route-direction-stop rows');
     if (CR.locs) {
       const segs = filteredSegs(s), ctrips = filteredCorrTrips(s);
