@@ -75,6 +75,12 @@
     <option value="med_dwell_s">Median dwell (s)</option>
     <option value="avg_load">Avg load leaving</option>
   </select></label>
+  <label>Basemap <select id="fBase">
+    <option value="gray">Light gray (Esri)</option>
+    <option value="streets">Streets (Esri)</option>
+    <option value="imagery">Imagery (Esri)</option>
+    <option value="none">None</option>
+  </select></label>
   <div class="group">
     <label><input type="checkbox" id="lStops" checked> Stops</label>
     <label><input type="checkbox" id="lLines" checked> Route lines</label>
@@ -153,8 +159,22 @@ const DATA = /*__DATA__*/null;
 
   // ---- map
   const map = L.map('map', { preferCanvas: true }).setView([40.36, -74.25], 10);
-  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors', maxZoom: 19, opacity: 0.75 }).addTo(map);
+  // Basemaps: Esri tile services allow use without a key from a local file.
+  // (OpenStreetMap's volunteer tile servers block file:// pages; CARTO now needs a key.)
+  const ESRI = 'https://server.arcgisonline.com/ArcGIS/rest/services/';
+  const BASEMAPS = {
+    gray: L.tileLayer(ESRI + 'Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}', { attribution: 'Tiles &copy; Esri', maxZoom: 16 }),
+    streets: L.tileLayer(ESRI + 'World_Street_Map/MapServer/tile/{z}/{y}/{x}', { attribution: 'Tiles &copy; Esri', maxZoom: 19, opacity: 0.8 }),
+    imagery: L.tileLayer(ESRI + 'World_Imagery/MapServer/tile/{z}/{y}/{x}', { attribution: 'Tiles &copy; Esri', maxZoom: 19, opacity: 0.85 }),
+    none: L.layerGroup(),
+  };
+  let currentBase = null;
+  function setBasemap(key) {
+    if (currentBase) map.removeLayer(currentBase);
+    currentBase = BASEMAPS[key] || BASEMAPS.gray; currentBase.addTo(map);
+    if (currentBase.bringToBack) currentBase.bringToBack();
+  }
+  setBasemap($('fBase').value);
   const gLines = L.layerGroup().addTo(map), gStops = L.layerGroup().addTo(map), gPings = L.layerGroup();
   let fitted = false;
 
@@ -347,7 +367,7 @@ const DATA = /*__DATA__*/null;
     download(`njt_load_r${L_.r}_${L_.d}_p${L_.p}_${L_.dt}_${L_.pk}.csv`, csv(['stop_seq', 'stop_desc', 'mean_boardings', 'mean_alightings', 'mean_load', 'p90_load'], L_.rows)); };
 
   // ---- URL hash <-> filter state (shareable views, e.g. #route=139&dir=Inbound&period=pm&pings=1)
-  const HASH = { route: fRoute, dir: fDir, day: fDay, period: fPeriod, color: fColor };
+  const HASH = { route: fRoute, dir: fDir, day: fDay, period: fPeriod, color: fColor, base: $('fBase') };
   const CHK = { stops: $('lStops'), lines: $('lLines'), pings: $('lPings'), pingspeed: $('lPingSpeed') };
   function readHash() {
     const p = new URLSearchParams(location.hash.replace(/^#/, ''));
@@ -368,8 +388,11 @@ const DATA = /*__DATA__*/null;
     writeHash();
   }
   [...Object.values(HASH), ...Object.values(CHK)].forEach(el => el.addEventListener('change', () => {
-    if (el === fRoute) fitted = false; refresh(); }));
+    if (el === fRoute) fitted = false;
+    if (el === $('fBase')) { setBasemap(el.value); writeHash(); return; }
+    refresh(); }));
   readHash();
+  setBasemap($('fBase').value);
   refresh();
 })();
 </script>
