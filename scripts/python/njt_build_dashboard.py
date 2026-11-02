@@ -1,8 +1,8 @@
 """Build the self-contained NJ Transit performance dashboard.
 
-Reads  data/processed/njt_mar2025/{apc,avl_clean,perf_*}.parquet
+Reads  data/processed/<dataset>/{apc,avl_clean,perf_*}.parquet
        html/njt_dashboard_template.html
-Writes outputs/reports/njt_mar2025/njt_dashboard.html   (open in a browser)
+Writes html/njt_dashboard_<dataset>.html   (self-contained; open in a browser)
 
 Run njt_ingest.py, njt_explore_avl.py and njt_performance.py first.
 The template stays data-free in git; this script injects the JSON payload.
@@ -17,14 +17,13 @@ import numpy as np
 import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from njt_common import (DAYTYPES, EARLY_MIN, LATE_MIN, PERIODS, PROC, SEATS,  # noqa: E402
+from njt_common import (DATASET, DAYTYPES, EARLY_MIN, LABEL, LATE_MIN, PERIODS, PROC, REP, SEATS,  # noqa: E402
                         attach_timepoints, load_apc, otp_summary, stop_performance)
 from njt_corridor_geo import load_road  # noqa: E402
-from paths import HTML, OUTPUTS_REPORTS  # noqa: E402
+from paths import HTML  # noqa: E402
 
-REP = OUTPUTS_REPORTS / "njt_mar2025"
 TEMPLATE = HTML / "njt_dashboard_template.html"
-OUT = REP / "njt_dashboard.html"
+OUT = HTML / f"njt_dashboard_{DATASET}.html"
 GRID = 0.001  # degrees, ~360 ft north-south / ~280 ft east-west
 
 
@@ -49,18 +48,22 @@ routes = (trips.groupby("route").agg(name=("route_name", "first"), trips=("trip_
           .reset_index().sort_values("trips", ascending=False))
 
 # ---------------------------------------------------------------- stops
-# per route / direction / daytype / period, plus "all" levels for daytype and period
+# per route / direction / daytype / period, plus "all" levels for daytype and period,
+# plus hour-of-day rows (period = "h00".."h23") so the dashboard can filter by an hour range
 frames = []
-for dt_keys, p_keys in (([], []), (["daytype"], []), ([], ["period"]), (["daytype"], ["period"])):
+for dt_keys, p_keys in (([], []), (["daytype"], []), ([], ["period"]), (["daytype"], ["period"]), ([], ["hour"]), (["daytype"], ["hour"])):
     keys = ["route", "direction", "stop_id", *dt_keys, *p_keys]
     f = attach_timepoints(stop_performance(apc, keys), keys)
     if not dt_keys:
         f["daytype"] = "all"
     if not p_keys:
         f["period"] = "all"
+    elif p_keys == ["hour"]:
+        f["period"] = "h" + f.pop("hour").astype(int).astype(str).str.zfill(2)
     frames.append(f)
 stops = pd.concat(frames, ignore_index=True)
-stops = stops[(stops.n >= 5) & stops.lat.notna() & stops.lon.notna()]
+is_hour = stops.period.str.startswith("h")
+stops = stops[((stops.n >= 5) | is_hour) & stops.lat.notna() & stops.lon.notna()]   # hour rows are summed client-side, so keep them all
 stops["stop_desc"] = stops["stop_desc"].fillna("(unnamed stop)")
 stop_rows = []
 for s in stops.itertuples(index=False):
@@ -247,7 +250,7 @@ else:
 
 payload = {
     "corridor": corr,
-    "meta": {"generated": datetime.now().strftime("%Y-%m-%d %H:%M"),
+    "meta": {"generated": datetime.now().strftime("%Y-%m-%d %H:%M"), "dataset": DATASET, "label": LABEL,
              "date_min": trips.service_date.min().strftime("%Y-%m-%d"),
              "date_max": trips.service_date.max().strftime("%Y-%m-%d"),
              "early_min": EARLY_MIN, "late_min": LATE_MIN, "seats": SEATS,

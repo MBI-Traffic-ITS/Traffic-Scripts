@@ -60,3 +60,7 @@ config.local.*
 .idea/
 .DS_Store
 Thumbs.db
+
+# ---- Built dashboards (data embedded, ~20 MB each); only the template is versioned ----
+html/njt_dashboard_*.html
+!html/njt_dashboard_template.html
