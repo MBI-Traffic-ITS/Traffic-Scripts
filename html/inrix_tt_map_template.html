@@ -1,0 +1,371 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>INRIX Travel Times</title>
+<meta name="description" content="Interactive map of INRIX travel-time distributions per road segment: hover a segment for its time-of-day travel-time bands, median and planning-time index.">
+<link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css">
+<script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.9.0/d3.min.js"></script>
+<style>
+  :root {
+    --surface: #ffffff; --surface-2: #f4f4f2; --border: #dcdbd6; --text: #1f1f1d; --text-2: #5f5e5a; --muted: #8a8985;
+    --accent: #2a78d6; --accent-soft: rgba(42, 120, 214, 0.10); --accent-mid: rgba(42, 120, 214, 0.26);
+    --ref: #eb6834; --sel: #111111; --grid: #e6e5e1; --shadow: 0 6px 24px rgba(0, 0, 0, 0.14);
+  }
+  @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+    --surface: #1c1c1b; --surface-2: #262625; --border: #3a3a38; --text: #ececea; --text-2: #b4b3ae; --muted: #86857f;
+    --accent: #6ea8f0; --accent-soft: rgba(110, 168, 240, 0.14); --accent-mid: rgba(110, 168, 240, 0.32); --ref: #f49a6e; --sel: #ffffff; --grid: #343432; --shadow: 0 6px 24px rgba(0, 0, 0, 0.5);
+  } }
+  :root[data-theme="dark"] {
+    --surface: #1c1c1b; --surface-2: #262625; --border: #3a3a38; --text: #ececea; --text-2: #b4b3ae; --muted: #86857f;
+    --accent: #6ea8f0; --accent-soft: rgba(110, 168, 240, 0.14); --accent-mid: rgba(110, 168, 240, 0.32); --ref: #f49a6e; --sel: #ffffff; --grid: #343432; --shadow: 0 6px 24px rgba(0, 0, 0, 0.5);
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body { font: 13px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: var(--text); background: var(--surface); overflow: hidden; display: flex; flex-direction: column; }
+  header { flex: 0 0 46px; display: flex; align-items: center; gap: 14px; padding: 0 14px; border-bottom: 1px solid var(--border); background: var(--surface-2); }
+  header h1 { margin: 0; font-size: 15px; font-weight: 600; white-space: nowrap; }
+  header .sub { color: var(--text-2); font-size: 11.5px; flex: 1; text-align: right; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .controls { flex: 0 0 auto; display: flex; flex-wrap: wrap; align-items: center; gap: 10px 18px; padding: 8px 14px; border-bottom: 1px solid var(--border); background: var(--surface); }
+  .controls label { display: inline-flex; align-items: center; gap: 6px; color: var(--text-2); font-size: 12px; white-space: nowrap; }
+  .controls select { font: inherit; font-size: 12px; padding: 4px 6px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); color: var(--text); }
+  .controls input[type=range] { width: 260px; accent-color: var(--accent); }
+  .controls .time { font-variant-numeric: tabular-nums; font-weight: 600; color: var(--text); min-width: 44px; }
+  .controls button { font: inherit; font-size: 12px; padding: 4px 9px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); color: var(--text); cursor: pointer; }
+  .controls button:hover { border-color: var(--text-2); }
+  .legend { display: inline-flex; align-items: center; gap: 6px; font-size: 11px; color: var(--text-2); }
+  .legend .ramp { width: 150px; height: 10px; border-radius: 3px; border: 1px solid var(--border); }
+  .legend .nd { width: 10px; height: 10px; border-radius: 2px; background: #b5b4af; display: inline-block; }
+  #wrap { position: relative; flex: 1 1 auto; min-height: 0; }
+  #map { position: absolute; inset: 0; }
+  .maplibregl-canvas:focus { outline: none; }
+  #hint { position: absolute; left: 10px; bottom: 10px; background: var(--surface); color: var(--text-2); font-size: 11px; padding: 4px 8px; border-radius: 6px; border: 1px solid var(--border); pointer-events: none; }
+  #panel { position: absolute; width: 480px; background: var(--surface); border: 1px solid var(--border); border-radius: 10px; box-shadow: var(--shadow); padding: 10px 12px 8px; display: none; pointer-events: none; z-index: 5; }
+  #panel.show { display: block; }
+  #panel.pinned { pointer-events: auto; border-color: var(--sel); }
+  #panel .head { display: flex; align-items: baseline; gap: 8px; margin-bottom: 2px; }
+  #panel .head b { font-size: 14px; }
+  #panel .head .meta { color: var(--text-2); font-size: 11.5px; flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #panel .pinbtn { font: inherit; font-size: 11px; border: 1px solid var(--border); background: var(--surface-2); color: var(--text-2); border-radius: 5px; padding: 1px 6px; cursor: pointer; }
+  #panel .pinnote { color: var(--muted); font-size: 10.5px; margin-top: 2px; }
+  #chart { display: block; }
+  #chart .grid line { stroke: var(--grid); stroke-width: 1; }
+  #chart .axis text { fill: var(--text-2); font-size: 10px; }
+  #chart .axis line, #chart .axis path { stroke: var(--border); }
+  #chart .band-outer { fill: var(--accent-soft); }
+  #chart .band-inner { fill: var(--accent-mid); }
+  #chart .p50 { fill: none; stroke: var(--accent); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+  #chart .ff { stroke: var(--text-2); stroke-width: 1.5; stroke-dasharray: 5 4; }
+  #chart .ref { stroke: var(--ref); stroke-width: 1.5; stroke-dasharray: 2 3; }
+  #chart .marker line { stroke: var(--text); stroke-width: 1; }
+  #chart .marker text { fill: var(--text); font-size: 10.5px; font-weight: 600; }
+  #chart .marker circle { fill: var(--accent); stroke: var(--surface); stroke-width: 2; }
+  #chart .xhair line { stroke: var(--text-2); stroke-width: 1; }
+  #chart .xhair circle { fill: var(--accent); stroke: var(--surface); stroke-width: 2; }
+  #chart .lbl { fill: var(--text-2); font-size: 10px; }
+  #chart .overlay { fill: transparent; cursor: crosshair; }
+  #xtip { position: absolute; display: none; background: var(--surface); border: 1px solid var(--border); border-radius: 6px; padding: 5px 8px; font-size: 11px; color: var(--text-2); box-shadow: var(--shadow); pointer-events: none; white-space: nowrap; z-index: 6; }
+  #xtip b { color: var(--text); font-size: 12px; }
+  #xtip .k { display: inline-block; width: 14px; height: 0; border-top: 2px solid var(--accent); vertical-align: middle; margin-right: 5px; }
+  .stats { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; margin-top: 6px; }
+  .stats div { background: var(--surface-2); border-radius: 6px; padding: 4px 6px; }
+  .stats .v { font-size: 14px; font-weight: 600; color: var(--text); }
+  .stats .l { font-size: 10px; color: var(--text-2); }
+  .chartkey { display: flex; gap: 12px; font-size: 10.5px; color: var(--text-2); margin-top: 4px; flex-wrap: wrap; }
+  .chartkey i { display: inline-block; width: 14px; vertical-align: middle; margin-right: 4px; }
+  .empty { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: var(--text-2); padding: 40px; text-align: center; }
+  @media (max-width: 640px) { #panel { width: calc(100vw - 32px); } .controls input[type=range] { width: 160px; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>INRIX travel times</h1>
+  <span class="sub" id="subtitle">Loading…</span>
+</header>
+<div class="controls">
+  <label>Colour by <select id="fMetric">
+    <option value="tti">Median travel-time index (p50 / free-flow)</option>
+    <option value="pti">Planning-time index (p95 / free-flow)</option>
+    <option value="speed">Mean speed (mph)</option>
+  </select></label>
+  <label>Dates <select id="fWin"></select></label>
+  <label>Days <select id="fDay"></select></label>
+  <label>Direction <select id="fDir"><option value="all">All</option></select></label>
+  <label>Time of day <input type="range" id="fBin" min="0" max="95" value="32" step="1"> <span class="time" id="binLabel">08:00</span></label>
+  <button id="btnPlay" title="step through the day">▶ Play</button>
+  <span class="legend"><span id="legMin"></span><span class="ramp" id="ramp"></span><span id="legMax"></span><span class="nd"></span> no data</span>
+</div>
+<div id="wrap">
+  <div id="map"></div>
+  <div id="hint">Hover a segment for its travel-time distribution · click to pin · Esc to unpin</div>
+  <div id="panel" aria-live="polite">
+    <div class="head"><b id="pRoad"></b><span class="meta" id="pMeta"></span><button class="pinbtn" id="pPin">pin</button></div>
+    <svg id="chart" width="456" height="236" role="img" aria-label="travel time by time of day"></svg>
+    <div class="chartkey"><span><i style="border-top:2px solid var(--accent)"></i>median (p50)</span><span><i style="border-top:8px solid var(--accent-mid)"></i>p25–p75</span><span><i style="border-top:8px solid var(--accent-soft)"></i>p5–p95</span><span><i style="border-top:2px dashed var(--text-2)"></i>free-flow (p5 of all readings)</span><span id="kRef"><i style="border-top:2px dotted var(--ref)"></i>INRIX reference speed</span></div>
+    <div class="stats" id="pStats"></div>
+    <div class="pinnote" id="pNote"></div>
+  </div>
+  <div id="xtip"></div>
+</div>
+<script>
+const DATA = /*__DATA__*/null;
+</script>
+<script>
+(function () {
+  'use strict';
+  if (!DATA) { document.getElementById('wrap').innerHTML = '<div class="empty">No data embedded. Run scripts/python/inrix_prep.py (or inrix_prep.py --sample) to build the page.</div>'; return; }
+  const $ = id => document.getElementById(id);
+  const BINS = 96;
+  const binLabel = b => `${String(Math.floor(b / 4)).padStart(2, '0')}:${String((b % 4) * 15).padStart(2, '0')}`;
+
+  // ============================================================ data/loader
+  // Parse the embedded payload once into typed arrays. Nothing below re-parses on hover.
+  const M = DATA.dist.meta, STATS = M.stats, DAYTYPES = M.daytypes, DT_LABEL = M.daytype_labels || {};
+  // one Map of segments per date window (all dates / bus-data window); each holds typed arrays per day type
+  const WINDOWS = DATA.dist.windows || { all: { label: 'All dates', segments: DATA.dist.segments } };
+  const SEGW = {};
+  for (const [win, w] of Object.entries(WINDOWS)) {
+    const SEG = new Map();
+    DATA.geo.features.forEach(f => {
+      const id = String(f.id ?? f.properties.id), d = w.segments[id];
+      if (!d) return;
+      const by = {};
+      for (const dt of DAYTYPES) {
+        const arrs = d.d[dt], o = {};
+        STATS.forEach((s, i) => { o[s] = Float32Array.from(arrs[i], v => v == null ? NaN : v); });
+        by[dt] = o;
+      }
+      const p = f.properties;
+      SEG.set(id, { id, road: p.road_name || '', dir: p.direction || '', length: p.length_mi || 0, label: p.label || '', order: p.order || 0,
+                    ff: d.ff, p50: d.p50, p95: d.p95, pti: d.pti, n: d.n, spdMean: d.spd_mean, refSpd: d.ref_spd, refTT: d.ref_spd && p.length_mi ? p.length_mi / d.ref_spd * 3600 : null,
+                    conf: d.conf_mean, dates: [d.date_min, d.date_max], by, sum: d.s || {} });
+    });
+    SEGW[win] = SEG;
+  }
+  const curSEG = () => SEGW[$('fWin').value] || SEGW.all;
+  const winKeys = M.windows ? M.windows.map(w => w[0]) : Object.keys(WINDOWS);
+  (M.windows || Object.entries(WINDOWS).map(([k, w]) => [k, w.label])).forEach(([k, label]) => { const o = document.createElement('option'); o.value = k; o.textContent = label; $('fWin').appendChild(o); });
+  $('fWin').closest('label').style.display = winKeys.length > 1 ? '' : 'none';
+  DAYTYPES.forEach(dt => { const o = document.createElement('option'); o.value = dt; o.textContent = DT_LABEL[dt] || dt; $('fDay').appendChild(o); });
+  const seg0 = SEGW[winKeys[0]];
+  $('subtitle').textContent = `${seg0.size} segments · ${M.date_min} to ${M.date_max} · ${M.n_rows.toLocaleString()} readings (${M.weekday_days} weekdays, ${M.weekend_days} weekend days) · built ${M.generated}`;
+  const dirs = [...new Set([...seg0.values()].map(s => s.dir).filter(Boolean))].sort();
+  dirs.forEach(d => { const o = document.createElement('option'); o.value = d; o.textContent = d; $('fDir').appendChild(o); });
+
+  // ============================================================ data/stats
+  const METRICS = {
+    tti:   { name: 'Median TTI', domain: [1, 1.25, 1.5, 1.75, 2], fmt: v => v.toFixed(2), higherIsWorse: true,  value: (s, dt, b) => s.by[dt].p50[b] / s.ff },
+    pti:   { name: 'Planning-time index', domain: [1, 1.5, 2, 2.5, 3], fmt: v => v.toFixed(2), higherIsWorse: true, value: (s, dt, b) => s.by[dt].p95[b] / s.ff },
+    speed: { name: 'Mean speed', domain: [15, 25, 35, 45, 55], fmt: v => v.toFixed(0) + ' mph', higherIsWorse: false, value: (s, dt, b) => s.by[dt].spd[b] },
+  };
+  // green -> yellow -> red as the spec asks (traffic convention); reversed for speed so red is always "worse"
+  const RAMP = ['#1a9850', '#91cf60', '#fee08b', '#fc8d59', '#d73027'];
+  const NODATA = '#b5b4af';
+  const fmtTT = sec => sec == null || isNaN(sec) ? '–' : sec >= 120 ? (sec / 60).toFixed(1) + ' min' : sec.toFixed(0) + ' s';
+  const state = () => ({ metric: $('fMetric').value, day: $('fDay').value, dir: $('fDir').value, bin: +$('fBin').value, win: $('fWin').value });
+
+  // ============================================================ map/segments
+  const ESRI = 'https://server.arcgisonline.com/ArcGIS/rest/services/';
+  const map = new maplibregl.Map({
+    container: 'map', attributionControl: { compact: true },
+    style: { version: 8, sources: {
+      base: { type: 'raster', tiles: [ESRI + 'Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}'], tileSize: 256, maxzoom: 16, attribution: 'Tiles © Esri' },
+      ref: { type: 'raster', tiles: [ESRI + 'Canvas/World_Light_Gray_Reference/MapServer/tile/{z}/{y}/{x}'], tileSize: 256, maxzoom: 16 } },
+      layers: [{ id: 'base', type: 'raster', source: 'base' }, { id: 'ref', type: 'raster', source: 'ref', paint: { 'raster-opacity': 0.9 } }] },
+    center: [-74.27, 40.28], zoom: 10,
+  });
+  map.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-right');
+  window.__inrix = { map, SEGW, get SEG() { return curSEG(); }, state: () => state() };   // handle for debugging / automated checks
+  const bbox = (() => { let b = [[180, 90], [-180, -90]]; DATA.geo.features.forEach(f => f.geometry.coordinates.forEach(c => { b[0][0] = Math.min(b[0][0], c[0]); b[0][1] = Math.min(b[0][1], c[1]); b[1][0] = Math.max(b[1][0], c[0]); b[1][1] = Math.max(b[1][1], c[1]); })); return b; })();
+
+  const colorExpr = metric => {
+    const m = METRICS[metric], ramp = m.higherIsWorse ? RAMP : [...RAMP].reverse();
+    const stops = []; m.domain.forEach((d, i) => stops.push(d, ramp[i]));
+    return ['case', ['<', ['coalesce', ['feature-state', 'v'], -1], 0], NODATA, ['interpolate', ['linear'], ['coalesce', ['feature-state', 'v'], -1], ...stops]];
+  };
+  const lit = ['any', ['boolean', ['feature-state', 'hover'], false], ['boolean', ['feature-state', 'pin'], false]];
+  // width scales with zoom; hovered / pinned segments are 1.6x wider. MapLibre wants ["zoom"] at the top level, so the
+  // feature-state test sits inside each stop's output instead of multiplying the whole expression.
+  const widthExpr = extra => ['interpolate', ['linear'], ['zoom'], ...[[8, 2], [11, 4], [13, 6.5], [16, 12]].flatMap(([z, w]) => [z, ['case', lit, w * 1.6 + extra, w + extra]])];
+  map.on('load', () => {
+    map.addSource('seg', { type: 'geojson', data: DATA.geo, promoteId: 'id' });
+    map.addLayer({ id: 'seg-case', type: 'line', source: 'seg', layout: { 'line-cap': 'round', 'line-join': 'round' },
+      paint: { 'line-color': ['case', lit, '#111111', '#ffffff'], 'line-width': widthExpr(3), 'line-opacity': 0.9 } });
+    map.addLayer({ id: 'seg', type: 'line', source: 'seg', layout: { 'line-cap': 'round', 'line-join': 'round' },
+      paint: { 'line-color': colorExpr('tti'), 'line-width': widthExpr(0) } });
+    map.fitBounds(bbox, { padding: 60, duration: 0 });
+    recolor();
+    readHash();
+    map.on('error', e => console.warn('inrix-map:', e.error && e.error.message));
+  });
+  let curDir = 'all';
+  function recolor() {
+    const s = state(), m = METRICS[s.metric];
+    map.setPaintProperty('seg', 'line-color', colorExpr(s.metric));
+    if (s.dir !== curDir) { curDir = s.dir; const f = s.dir === 'all' ? null : ['==', ['get', 'direction'], s.dir]; map.setFilter('seg', f); map.setFilter('seg-case', f); }
+    for (const seg of curSEG().values()) { const v = m.value(seg, s.day, s.bin); map.setFeatureState({ source: 'seg', id: seg.id }, { v: isNaN(v) || v == null ? -1 : v }); }
+    const ramp = m.higherIsWorse ? RAMP : [...RAMP].reverse();
+    $('ramp').style.background = `linear-gradient(90deg, ${ramp.join(',')})`;
+    $('legMin').textContent = m.fmt(m.domain[0]); $('legMax').textContent = m.fmt(m.domain[m.domain.length - 1]);
+    $('binLabel').textContent = binLabel(s.bin);
+    $('hint').textContent = `${m.name} at ${binLabel(s.bin)}, ${$('fDay').options[$('fDay').selectedIndex].text.toLowerCase()}${winKeys.length > 1 ? ', ' + $('fWin').options[$('fWin').selectedIndex].text.replace(/\s*\(.*$/, '').toLowerCase() : ''} · hover a segment for its distribution · click to pin · Esc to unpin`;
+  }
+
+  // ---- hover / pin
+  let hoverId = null, pinId = null, panelId = null, hoverTimer = null, lastPt = null;
+  const setFS = (id, k, on) => { if (id != null) map.setFeatureState({ source: 'seg', id }, { [k]: on }); };
+  map.on('mousemove', 'seg', e => {
+    const id = e.features[0].id; lastPt = e.point;
+    map.getCanvas().style.cursor = 'pointer';
+    if (id !== hoverId) { setFS(hoverId, 'hover', false); hoverId = id; setFS(hoverId, 'hover', true); }
+    if (pinId != null) return;
+    clearTimeout(hoverTimer);
+    hoverTimer = setTimeout(() => showPanel(id, e.point), 30);   // debounce: fast sweeps don't redraw the chart for every segment crossed
+  });
+  map.on('mouseleave', 'seg', () => {
+    map.getCanvas().style.cursor = '';
+    setFS(hoverId, 'hover', false); hoverId = null; clearTimeout(hoverTimer);
+    if (pinId == null) hidePanel();
+  });
+  map.on('click', 'seg', e => { e.preventDefault(); pin(e.features[0].id, e.point); });
+  map.on('click', e => { if (!e.defaultPrevented) unpin(); });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') unpin(); });
+  function pin(id, pt) {
+    if (pinId === id) { unpin(); return; }
+    setFS(pinId, 'pin', false); pinId = id; setFS(pinId, 'pin', true);
+    showPanel(id, pt || lastPt);
+    $('panel').classList.add('pinned'); $('pPin').textContent = 'unpin'; $('pNote').textContent = 'Pinned: move the mouse over the chart for per-bin values. Click the map or press Esc to unpin.';
+    writeHash();
+  }
+  function unpin() {
+    if (pinId == null) return;
+    setFS(pinId, 'pin', false); pinId = null;
+    $('panel').classList.remove('pinned'); $('pPin').textContent = 'pin'; $('pNote').textContent = '';
+    if (hoverId != null) showPanel(hoverId, lastPt); else hidePanel();
+    writeHash();
+  }
+  $('pPin').addEventListener('click', e => { e.stopPropagation(); if (pinId != null) unpin(); else if (panelId != null) pin(panelId); });
+  $('panel').addEventListener('click', e => e.stopPropagation());
+
+  function placePanel(pt) {
+    const panel = $('panel'), wrap = $('wrap'), W = wrap.clientWidth, H = wrap.clientHeight, pw = panel.offsetWidth || 480, ph = panel.offsetHeight || 380;
+    let x = pt.x + 18, y = pt.y + 18;
+    if (x + pw > W - 8) x = Math.max(8, pt.x - pw - 18);
+    if (y + ph > H - 8) y = Math.max(8, H - ph - 8);
+    panel.style.left = x + 'px'; panel.style.top = y + 'px';
+  }
+  function showPanel(id, pt) {
+    const seg = curSEG().get(String(id)); if (!seg) return;
+    const s = state();
+    panelId = seg.id;
+    $('panel').classList.add('show');
+    $('pRoad').textContent = `${seg.road} ${seg.dir}`.trim();
+    $('pMeta').textContent = `${seg.label ? 'at ' + seg.label + ' · ' : ''}${seg.id} · ${seg.length.toFixed(2)} mi`;
+    const t0 = performance.now();
+    chart.update(seg, s.day, s.bin);
+    const sm = seg.sum[s.day] || {}, n = sm.n || 0;
+    statsRow([['Free-flow', fmtTT(seg.ff)], ['Median', fmtTT(sm.p50)], ['p95', fmtTT(sm.p95)], ['Planning-time index', sm.pti != null ? sm.pti.toFixed(2) : '–'], ['Samples', n.toLocaleString()]]);
+    if (pinId == null) $('pNote').textContent = `${(DT_LABEL[s.day] || s.day).toLowerCase()} · ${seg.dates[0]} to ${seg.dates[1]} · ${n.toLocaleString()} readings${seg.conf != null ? ' · mean confidence ' + seg.conf : ''} · chart ${(performance.now() - t0).toFixed(0)} ms`;
+    if (pt) placePanel(pt);
+  }
+  function hidePanel() { $('panel').classList.remove('show'); panelId = null; $('xtip').style.display = 'none'; }
+  function statsRow(list) {
+    const el = $('pStats'); el.textContent = '';
+    list.forEach(([l, v]) => { const d = document.createElement('div'); const a = document.createElement('div'); a.className = 'v'; a.textContent = v; const b = document.createElement('div'); b.className = 'l'; b.textContent = l; d.append(a, b); el.appendChild(d); });
+  }
+
+  // ============================================================ chart/distribution
+  // One persistent SVG; update() only rebinds path data, so a redraw is a few milliseconds.
+  const chart = (() => {
+    const svg = d3.select('#chart'), W = 456, H = 236, m = { t: 10, r: 12, b: 26, l: 48 }, iw = W - m.l - m.r, ih = H - m.t - m.b;
+    const x = d3.scaleLinear().domain([0, BINS]).range([0, iw]), y = d3.scaleLinear().range([ih, 0]);
+    const g = svg.append('g').attr('transform', `translate(${m.l},${m.t})`);
+    const grid = g.append('g').attr('class', 'grid');
+    const bandOuter = g.append('path').attr('class', 'band-outer'), bandInner = g.append('path').attr('class', 'band-inner');
+    const refLine = g.append('line').attr('class', 'ref').attr('x1', 0).attr('x2', iw);
+    const ffLine = g.append('line').attr('class', 'ff').attr('x1', 0).attr('x2', iw);
+    const ffLbl = g.append('text').attr('class', 'lbl').attr('x', iw - 2).attr('text-anchor', 'end');
+    const p50 = g.append('path').attr('class', 'p50');
+    const xAxis = g.append('g').attr('class', 'axis').attr('transform', `translate(0,${ih})`), yAxis = g.append('g').attr('class', 'axis');
+    const yLbl = g.append('text').attr('class', 'lbl').attr('x', -m.l + 4).attr('y', -1);
+    const marker = g.append('g').attr('class', 'marker'); marker.append('line').attr('y1', 0).attr('y2', ih); marker.append('circle').attr('r', 4); marker.append('text').attr('dy', -8);
+    const xh = g.append('g').attr('class', 'xhair').style('display', 'none'); xh.append('line').attr('y1', 0).attr('y2', ih);
+    const xhDots = [0, 1, 2].map(() => xh.append('circle').attr('r', 3.5));
+    const overlay = g.append('rect').attr('class', 'overlay').attr('width', iw).attr('height', ih);
+    let cur = null, unitMin = false;
+    const yv = v => y(unitMin ? v / 60 : v), ok = (a, b) => !isNaN(a[b]);
+    const areaOuter = d3.area().x((_, b) => x(b + 0.5)).y0(b => yv(cur.p5[b])).y1(b => yv(cur.p95[b])).defined(b => ok(cur.p5, b) && ok(cur.p95, b));
+    const areaInner = d3.area().x((_, b) => x(b + 0.5)).y0(b => yv(cur.p25[b])).y1(b => yv(cur.p75[b])).defined(b => ok(cur.p25, b) && ok(cur.p75, b));
+    const line50 = d3.line().x((_, b) => x(b + 0.5)).y(b => yv(cur.p50[b])).defined(b => ok(cur.p50, b));
+    const idx = d3.range(BINS);
+    xAxis.call(d3.axisBottom(x).tickValues(d3.range(0, 97, 12)).tickFormat(b => binLabel(b % 96)).tickSize(4));
+    let seg = null, bin = 0;
+    function update(s, day, b) {
+      seg = s; bin = b; cur = s.by[day];
+      const top = Math.max(d3.max(cur.p95, v => isNaN(v) ? 0 : v) || 0, s.refTT || 0, s.ff || 0) * 1.08 || 60;
+      unitMin = top > 120;
+      y.domain([0, unitMin ? top / 60 : top]);
+      yAxis.call(d3.axisLeft(y).ticks(5).tickSize(4));
+      grid.selectAll('line').data(y.ticks(5)).join('line').attr('x1', 0).attr('x2', iw).attr('y1', d => y(d)).attr('y2', d => y(d));
+      yLbl.text(unitMin ? 'travel time, min' : 'travel time, s');
+      bandOuter.attr('d', areaOuter(idx)); bandInner.attr('d', areaInner(idx)); p50.attr('d', line50(idx));
+      ffLine.attr('y1', yv(s.ff)).attr('y2', yv(s.ff)); ffLbl.attr('y', yv(s.ff) - 3).text('free-flow ' + fmtTT(s.ff));
+      if (s.refTT) { refLine.style('display', null).attr('y1', yv(s.refTT)).attr('y2', yv(s.refTT)); $('kRef').style.display = ''; } else { refLine.style('display', 'none'); $('kRef').style.display = 'none'; }
+      setMarker(b);
+    }
+    function setMarker(b) {
+      bin = b; if (!cur) return;
+      const v = cur.p50[b], has = !isNaN(v);
+      marker.attr('transform', `translate(${x(b + 0.5)},0)`);
+      marker.select('circle').style('display', has ? null : 'none').attr('cy', has ? yv(v) : 0);
+      marker.select('text').attr('y', has ? yv(v) : 12).attr('text-anchor', b > 72 ? 'end' : 'start').attr('dx', b > 72 ? -6 : 6).text(has ? `${binLabel(b)} · p50 ${fmtTT(v)}` : `${binLabel(b)} · no data`);
+    }
+    overlay.on('mousemove', ev => {
+      if (!cur) return;
+      const [mx, my] = d3.pointer(ev), b = Math.max(0, Math.min(BINS - 1, Math.floor(x.invert(mx))));
+      xh.style('display', null).attr('transform', `translate(${x(b + 0.5)},0)`);
+      [cur.p5[b], cur.p50[b], cur.p95[b]].forEach((v, i) => xhDots[i].style('display', isNaN(v) ? 'none' : null).attr('cy', isNaN(v) ? 0 : yv(v)));
+      const tip = $('xtip'), n = cur.n[b];
+      tip.textContent = '';
+      const h = document.createElement('div'); const bb = document.createElement('b'); bb.textContent = binLabel(b) + '–' + binLabel((b + 1) % 96); h.appendChild(bb);
+      const sub = document.createElement('span'); sub.textContent = isNaN(n) ? ' · no readings' : ` · ${n} readings`; h.appendChild(sub); tip.appendChild(h);
+      [['p95', cur.p95[b]], ['p50', cur.p50[b]], ['p5', cur.p5[b]], ['mean', cur.mean[b]], ['speed', cur.spd[b]]].forEach(([k, v]) => {
+        const r = document.createElement('div'); const key = document.createElement('span'); key.className = 'k'; const val = document.createElement('b');
+        val.textContent = k === 'speed' ? (isNaN(v) ? '–' : v.toFixed(1) + ' mph') : fmtTT(v); const lab = document.createElement('span'); lab.textContent = ' ' + k;
+        if (k === 'p50') r.appendChild(key); r.append(val, lab); tip.appendChild(r); });
+      tip.style.display = 'block';
+      const pr = $('panel').getBoundingClientRect(), wr = $('wrap').getBoundingClientRect();
+      let tx = pr.left - wr.left + m.l + x(b + 0.5) + 14, ty = pr.top - wr.top + m.t + my - 10;
+      if (tx + tip.offsetWidth > wr.width - 8) tx -= tip.offsetWidth + 28;
+      tip.style.left = tx + 'px'; tip.style.top = ty + 'px';
+    }).on('mouseleave', () => { xh.style('display', 'none'); $('xtip').style.display = 'none'; });
+    return { update, setMarker };
+  })();
+
+  // ============================================================ ui/controls
+  $('fBin').addEventListener('input', () => { recolor(); if (panelId != null) chart.setMarker(+$('fBin').value); writeHash(); });
+  ['fMetric', 'fDay', 'fDir', 'fWin'].forEach(id => $(id).addEventListener('change', () => { recolor(); if (panelId != null) showPanel(panelId, null); writeHash(); }));
+  let playTimer = null;
+  $('btnPlay').addEventListener('click', () => {
+    if (playTimer) { clearInterval(playTimer); playTimer = null; $('btnPlay').textContent = '▶ Play'; return; }
+    $('btnPlay').textContent = '❚❚ Pause';
+    playTimer = setInterval(() => { const r = $('fBin'); r.value = (+r.value + 1) % BINS; r.dispatchEvent(new Event('input')); }, 250);
+  });
+  function writeHash() {
+    const s = state(), p = new URLSearchParams({ metric: s.metric, day: s.day, dir: s.dir, bin: s.bin, win: s.win });
+    if (pinId != null) p.set('pin', pinId);
+    history.replaceState(null, '', '#' + p.toString());
+  }
+  function readHash() {
+    const p = new URLSearchParams(location.hash.replace(/^#/, ''));
+    for (const [k, id] of [['metric', 'fMetric'], ['day', 'fDay'], ['dir', 'fDir'], ['win', 'fWin']]) { const v = p.get(k); if (v != null && [...$(id).options].some(o => o.value === v)) $(id).value = v; }
+    const b = p.get('bin'); if (b != null && !isNaN(+b)) $('fBin').value = Math.max(0, Math.min(95, +b));
+    recolor();
+    const pid = p.get('pin'); if (pid && curSEG().has(pid)) { const c = DATA.geo.features.find(f => String(f.id ?? f.properties.id) === pid).geometry.coordinates; const mid = c[Math.floor(c.length / 2)]; pin(pid, map.project(mid)); }
+  }
+})();
+</script>
+</body>
+</html>

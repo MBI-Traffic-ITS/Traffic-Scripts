@@ -64,3 +64,10 @@ Thumbs.db
 # ---- Built dashboards (data embedded, ~20 MB each); only the template is versioned ----
 html/njt_dashboard_*.html
 !html/njt_dashboard_template.html
+
+# ---- INRIX travel-time map: built pages (data embedded); only the template is versioned ----
+html/inrix_tt_map*.html
+!html/inrix_tt_map_template.html
+
+# ---- INRIX exports (licensed): the whole folder ----
+INRIX/

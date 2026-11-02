@@ -1,6 +1,9 @@
 """Build the self-contained NJ Transit performance dashboard.
 
 Reads  data/processed/<dataset>/{apc,avl_clean,perf_*}.parquet
+       data/processed/<dataset>/corr_*.parquet            (njt_corridor*.py, optional)
+       data/processed/inrix/{distributions.json,segments.geojson}  (inrix_prep.py, optional)
+       data/processed/<dataset>/inrix_bus_{agg,runs}.parquet       (inrix_bus_compare.py, optional)
        html/njt_dashboard_template.html
 Writes html/njt_dashboard_<dataset>.html   (self-contained; open in a browser)
 
@@ -20,7 +23,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from njt_common import (DATASET, DAYTYPES, EARLY_MIN, LABEL, LATE_MIN, PERIODS, PROC, REP, SEATS,  # noqa: E402
                         attach_timepoints, load_apc, otp_summary, stop_performance)
 from njt_corridor_geo import load_road  # noqa: E402
-from paths import HTML  # noqa: E402
+from paths import DATA_PROCESSED, HTML  # noqa: E402
 
 TEMPLATE = HTML / "njt_dashboard_template.html"
 OUT = HTML / f"njt_dashboard_{DATASET}.html"
@@ -248,8 +251,40 @@ if (PROC / "corr_locs.parquet").exists():
 else:
     log("corridor tables not found; run njt_corridor.py first (dashboard corridor tab will be empty)")
 
+# ---------------------------------------------------------------- INRIX travel times + bus comparison (inrix_prep.py, inrix_bus_compare.py)
+inrix = {}
+INRIX_DIR = DATA_PROCESSED / "inrix"
+if (INRIX_DIR / "distributions.json").exists() and (INRIX_DIR / "segments.geojson").exists():
+    dist = json.loads((INRIX_DIR / "distributions.json").read_text(encoding="utf-8"))
+    geo = json.loads((INRIX_DIR / "segments.geojson").read_text(encoding="utf-8"))
+    inrix = {
+        "meta": dist["meta"],
+        "windows": dist["windows"],
+        "seg_cols": ["id", "dir", "label", "mi", "order", "pos_a", "pos_b", "pts"],
+        "segs": [[f["id"], p["direction"], p["label"], r(p["length_mi"], 3), p["order"], r(p.get("pos_a"), 4), r(p.get("pos_b"), 4),
+                  [[r(c[1], 5), r(c[0], 5)] for c in f["geometry"]["coordinates"]]] for f in geo["features"] for p in [f["properties"]]],
+    }
+    if (PROC / "inrix_bus_agg.parquet").exists():
+        ba = pd.read_parquet(PROC / "inrix_bus_agg.parquet")
+        inrix["bus_cols"] = ["tmc", "route", "daytype", "period", "n", "trips", "bus_med_s", "bus_p25_s", "bus_p75_s", "bus_mov_med_s", "bus_mph", "bus_mov_mph",
+                             "stopped_share", "inrix_med_s", "inrix_mph", "ratio_med", "ratio_mov_med"]
+        inrix["bus"] = [[x.tmc, int(x.route), x.daytype, x.period, int(x.n), int(x.trips), r(x.bus_med_s, 0), r(x.bus_p25_s, 0), r(x.bus_p75_s, 0), r(x.bus_mov_med_s, 0),
+                         r(x.bus_mph, 1), r(x.bus_mov_mph, 1), r(x.stopped_share, 3), r(x.inrix_med_s, 0), r(x.inrix_mph, 1), r(x.ratio_med, 2), r(x.ratio_mov_med, 2)]
+                        for x in ba.itertuples(index=False)]
+        br = pd.read_parquet(PROC / "inrix_bus_runs.parquet")
+        inrix["run_cols"] = ["trip_uid", "date", "route", "direction", "dir", "bus", "daytype", "dow", "period", "hour", "n_segs", "miles", "bus_s", "stopped_s", "inrix_s", "ratio", "ratio_mov"]
+        inrix["runs"] = [[x.trip_uid, x.service_date.strftime("%Y-%m-%d"), int(x.route), x.direction, x.dir, int(x.bus), x.daytype, int(x.dow), x.period, int(x.hour),
+                          int(x.n_segs), r(x.miles, 2), r(x.bus_s, 0), r(x.stopped_s, 0), r(x.inrix_s, 0), r(x.ratio, 3), r(x.ratio_mov, 3)] for x in br.itertuples(index=False)]
+        log(f"inrix: {len(inrix['segs'])} segments, {len(dist['windows'])} date windows, {len(inrix['bus']):,} bus-comparison rows, {len(inrix['runs']):,} compared runs")
+    else:
+        inrix["bus"] = []; inrix["runs"] = []
+        log(f"inrix: {len(inrix['segs'])} segments; no bus comparison (run inrix_bus_compare.py)")
+else:
+    log("inrix: data/processed/inrix not built (run inrix_prep.py); INRIX tab will be empty")
+
 payload = {
     "corridor": corr,
+    "inrix": inrix,
     "meta": {"generated": datetime.now().strftime("%Y-%m-%d %H:%M"), "dataset": DATASET, "label": LABEL,
              "date_min": trips.service_date.min().strftime("%Y-%m-%d"),
              "date_max": trips.service_date.max().strftime("%Y-%m-%d"),

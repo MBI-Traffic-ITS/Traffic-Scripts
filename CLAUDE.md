@@ -52,3 +52,14 @@ Python scripts for traffic data manipulation. Code is committed; data is not.
 - AVL `HEADERTIME` is UTC; `njt_ingest.py` converts to America/New_York. Never
   join APC and AVL on raw AVL time. Run profiles: `njt_run_profiles.py` after
   `njt_corridor_pings.py`; dashboard tab 3 embeds all runs (~21 MB page).
+- INRIX travel times: `inrix_prep.py` (reads `INRIX/Travel Times/`, licensed,
+  git-ignored) writes `data/processed/inrix/` (dataset-independent) and fills
+  `html/inrix_tt_map_template.html` -> `html/inrix_tt_map.html`; then
+  `inrix_bus_compare.py` (bus vs INRIX per segment, needs the dataset's
+  `corr_runs` / `corr_run_pings`) -> `njt_build_dashboard.py` embeds both as the
+  dashboard's INRIX tab (page ~32 MB). `njt_pipeline.py` runs these two steps
+  after `run_profiles` and skips them without an export. The export describes
+  southbound TMCs only; northbound geometry is derived from lengths implied by
+  the readings (see `docs/inrix_tt_map.md`). Day types there include mon..sun.
+  `inrix_make_sample.py` + `inrix_prep.py --sample` for synthetic data.
+  CDN-only, no Node.

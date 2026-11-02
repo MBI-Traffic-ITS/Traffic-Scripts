@@ -7,10 +7,13 @@ Steps (each is a script in this folder, run as a subprocess with
 NJT_DATASET set so njt_common picks the right folders):
 
     ingest -> explore_apc -> explore_avl -> performance -> corridor
-           -> corridor_pings -> run_profiles -> build_dashboard
+           -> corridor_pings -> run_profiles -> inrix_prep -> inrix_bus_compare
+           -> build_dashboard
 
 `njt_us9_road.py` (OSM roadway geometry) is shared by all datasets and is
 only run with --road; `data/external/us9_road.geojson` is in git already.
+The two INRIX steps (scripts inrix_prep.py / inrix_bus_compare.py, no njt_
+prefix) are skipped when INRIX/Travel Times has no CSV export.
 """
 
 import argparse
@@ -30,7 +33,9 @@ elif "NJT_DATASET" in os.environ:
 from njt_common import DATASET, DATASETS  # noqa: E402
 
 STEPS = ["ingest", "explore_apc", "explore_avl", "performance", "corridor",
-         "corridor_pings", "run_profiles", "build_dashboard"]
+         "corridor_pings", "run_profiles", "inrix_prep", "inrix_bus_compare", "build_dashboard"]
+INRIX_STEPS = {"inrix_prep", "inrix_bus_compare"}
+INRIX_SRC = HERE.parents[1] / "INRIX" / "Travel Times"
 
 
 def main() -> None:
@@ -47,7 +52,10 @@ def main() -> None:
         steps = ["us9_road"] + steps
     t_all = time.time()
     for step in steps:
-        script = HERE / f"njt_{step}.py"
+        script = HERE / (f"{step}.py" if step in INRIX_STEPS else f"njt_{step}.py")
+        if step in INRIX_STEPS and not any(INRIX_SRC.glob("*.csv")):
+            print(f"\n===== {step} skipped: no INRIX export in {INRIX_SRC} =====", flush=True)
+            continue
         print(f"\n===== {step}  ({script.name}, dataset {args.dataset}) =====", flush=True)
         t = time.time()
         rc = subprocess.call([sys.executable, str(script)], env=env)

@@ -85,9 +85,26 @@
   .btnrow { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
   .btnrow button { font: inherit; font-size: 12px; padding: 4px 8px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); cursor: pointer; }
   .btnrow button:hover { border-color: var(--s1); }
+  .btnrow select { font: inherit; font-size: 12px; padding: 4px 6px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); }
+  .btnrow input[type=range] { width: 200px; accent-color: var(--s1); vertical-align: middle; margin: 0 4px; }
+  .btnrow .time { font-variant-numeric: tabular-nums; font-weight: 600; min-width: 42px; display: inline-block; }
+  .btnrow label.chk { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; }
   .empty { padding: 40px; text-align: center; color: var(--muted); }
   .leaflet-popup-content { font-size: 12px; line-height: 1.4; }
   .leaflet-popup-content b { font-weight: 600; }
+  .ixpop .leaflet-popup-content { margin: 10px 12px 8px; }
+  .ixpop .head { font-size: 12.5px; margin-bottom: 2px; }
+  .ixpop .head span { color: var(--text-2); font-weight: 400; font-size: 11px; }
+  .ixpop svg { display: block; }
+  .ixpop svg text { font-size: 9.5px; fill: var(--text-2); }
+  .ixpop .key { display: flex; flex-wrap: wrap; gap: 3px 10px; font-size: 10px; color: var(--text-2); margin: 2px 0 4px; }
+  .ixpop .key i { display: inline-block; width: 12px; height: 0; border-top: 2px solid; vertical-align: middle; margin-right: 3px; }
+  .ixpop .key i.band { height: 7px; border: 0; }
+  .ixpop .stats { display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; }
+  .ixpop .stats div { background: var(--surface-2); border-radius: 5px; padding: 3px 5px; }
+  .ixpop .stats .v { font-size: 12.5px; font-weight: 600; color: var(--text); }
+  .ixpop .stats .l { font-size: 9.5px; color: var(--text-2); }
+  .ixpop .foot { font-size: 10px; color: var(--muted); margin-top: 4px; }
   code { font-size: 11px; background: var(--surface-2); padding: 1px 4px; border-radius: 3px; }
   .help { display: inline-block; width: 15px; height: 15px; border-radius: 50%; background: var(--surface-2); border: 1px solid var(--border); color: var(--text-2);
     font-size: 10px; font-style: normal; font-weight: 600; text-align: center; line-height: 13px; margin-left: 5px; cursor: help; vertical-align: 1px; position: relative; }
@@ -114,6 +131,7 @@
     <button data-tab="perf" class="active">Performance &amp; ridership</button>
     <button data-tab="corr">US-9 corridor travel times</button>
     <button data-tab="runs">Run speed profiles</button>
+    <button data-tab="inrix">INRIX traffic vs bus</button>
   </nav>
   <span id="subtitle" class="sub">Loading…</span>
 </header>
@@ -190,6 +208,35 @@
         <button id="dlRuns">Displayed runs CSV</button>
         <button id="dlRunPts">Displayed run pings CSV (mile, mph, elapsed)</button>
       </div>
+
+      <div class="tabonly inrix" id="drawerInrix">
+        <h3>INRIX</h3>
+        <label>Dates <select id="fInxWin"></select> <i class="help" data-help="Which INRIX dates feed the travel-time distributions: the whole export, or only the dates of the bus dataset so the two sources cover the same days. The bus comparison always uses the bus dataset's dates, matched reading by reading to the same 15-minute slot.">?</i></label>
+        <label>Day of week <select id="fInxDow">
+          <option value="day">From Day type filter</option><option value="mon">Mondays</option><option value="tue">Tuesdays</option><option value="wed">Wednesdays</option>
+          <option value="thu">Thursdays</option><option value="fri">Fridays</option><option value="sat">Saturdays</option><option value="sun">Sundays</option>
+        </select> <i class="help" data-help="Pick one weekday to narrow both the INRIX distributions and the bus comparison to that day of week. 'From Day type filter' uses the shared Day type (all / weekday / weekend).">?</i></label>
+        <label>Colour segments by <select id="fInxMetric">
+          <optgroup label="INRIX (general traffic)">
+            <option value="inx_mph">Mean speed (mph)</option><option value="tti">Travel-time index (p50 / free-flow)</option><option value="pti">Planning-time index (p95 / free-flow)</option>
+            <option value="inx_s">Median travel time (s)</option><option value="inx_n">Readings</option>
+          </optgroup>
+          <optgroup label="Bus vs traffic (same segment, same 15-min slot)">
+            <option value="bus_ratio">Bus / traffic time ratio (incl. stops)</option><option value="bus_ratio_mov">Bus moving / traffic time ratio</option>
+            <option value="bus_mph">Bus speed (mph, incl. stops)</option><option value="bus_mov_mph">Bus moving speed (mph)</option>
+            <option value="bus_stopped">Bus stopped share</option><option value="bus_n">Bus traversals</option>
+          </optgroup>
+        </select></label>
+        <span class="selhint">Same metric and classes as the heat map; class limits are typed into the map legend, the colour scheme is set above the heat map.</span>
+        <label class="chk"><input type="checkbox" id="lInxStops" checked> Stops</label>
+        <label class="chk"><input type="checkbox" id="lInxPings"> AVL pings</label>
+        <label class="chk"><input type="checkbox" id="lInxRoad" checked> Carriageways (OSM)</label>
+        <h3>Download</h3>
+        <button id="dlInxSegs">Segment table CSV</button>
+        <button id="dlInxBus">Bus vs traffic rows CSV (filtered)</button>
+        <button id="dlInxRuns">Compared runs CSV (filtered)</button>
+        <button id="dlInxDist">Selected segment distribution CSV</button>
+      </div>
     </div>
   </aside>
 
@@ -197,6 +244,7 @@
     <div id="map" class="map show"></div>
     <div id="map2" class="map"></div>
     <div id="map3" class="map"></div>
+    <div id="map4" class="map"></div>
     <div class="mapover mapnote" id="mapNote"></div>
     <button class="mapbtn" id="fitSel">Fit to selection</button>
     <div class="mapover maplegend" id="mapLegend"></div>
@@ -257,7 +305,7 @@
             <option value="p90_s">p90 segment time (s)</option><option value="n">Observations</option>
           </select>
           <select id="fScheme" title="Colour scheme (heat map and map)" style="font:inherit;font-size:12px;padding:4px 6px;border:1px solid var(--border);border-radius:6px;background:var(--surface)">
-            <option value="traffic">Traffic: red → green</option><option value="rdylbu">Red → blue</option><option value="viridis">Viridis</option>
+            <option value="speed7">INRIX speed: 7 classes (purple → green)</option><option value="traffic">Traffic: red → green</option><option value="rdylbu">Red → blue</option><option value="viridis">Viridis</option>
             <option value="blues">Blues</option><option value="oranges">Orange → red</option><option value="greys">Greys</option>
           </select>
           <label class="chk" style="font-size:12px"><input type="checkbox" id="lRevScale"> Reverse</label>
@@ -287,6 +335,45 @@
         <div class="chartwrap"><div id="cRunSB" class="chart" style="height:360px"></div><div class="msg" id="cRunSBMsg"></div></div></div>
       <div class="panel"><h2>Displayed runs <span id="runTableNote"></span><i class="help" data-help="The runs drawn above. Minutes = APC corridor traversal time (first to last corridor stop); miles = APC corridor distance; pings and speeds are from the AVL match. Download from the Filters drawer.">?</i></h2>
         <div class="tablewrap" style="max-height:300px"><table id="tRuns"><thead></thead><tbody></tbody></table></div></div>
+    </div>
+
+    <div id="pane-inrix" class="pane">
+      <div class="note" id="inxNote"></div>
+      <div class="kpis" id="kpis5"></div>
+      <div class="panel">
+        <h2>Time of day &amp; colours <span id="inxTimeNote"></span><i class="help" data-help="'Period / hours from filters' colours the map with the n-weighted mean of the 15-minute values inside the Period (or the Hours range) chosen in the filters. '15-minute slider' colours it with one 15-minute slot and ▶ steps through the day. Colour scheme and Reverse are shared with the corridor tab; class limits are typed into the map legend.">?</i></h2>
+        <div class="btnrow" style="margin:0">
+          <select id="fInxTime"><option value="filters">Period / hours from filters</option><option value="bin">15-minute slider</option></select>
+          <span><input type="range" id="fInxBin" min="0" max="95" value="32" step="1" disabled><span class="time" id="inxBinLabel">08:00</span></span>
+          <button id="inxPlay" disabled>▶ Play</button>
+          <select id="fScheme2" title="Colour scheme (heat map and map)">
+            <option value="speed7">INRIX speed: 7 classes (purple → green)</option><option value="traffic">Traffic: red → green</option><option value="rdylbu">Red → blue</option><option value="viridis">Viridis</option>
+            <option value="blues">Blues</option><option value="oranges">Orange → red</option><option value="greys">Greys</option>
+          </select>
+          <label class="chk"><input type="checkbox" id="lRevScale2"> Reverse</label>
+        </div>
+      </div>
+      <div class="panel" id="inxSegPanel">
+        <h2>Selected segment <span id="inxSegTitle">click a segment on the map</span><i class="help" data-help="INRIX travel-time distribution of the segment by 15-minute slot for the chosen dates and day type: p5–p95 and p25–p75 bands, median line, dashed free-flow (5th percentile of all readings), dotted INRIX reference speed converted to a travel time. Bus markers are the median bus time over the same segment by hour of entry (whisker = p25–p75), from the AVL run match; hollow markers exclude time stopped (dwell, signals). The shaded box is the time window colouring the map.">?</i></h2>
+        <div class="kpis" id="kpis6"></div>
+        <div class="chartwrap"><div id="cInxDist" class="chart" style="height:300px"></div><div class="msg" id="cInxDistMsg"></div></div>
+      </div>
+      <div class="panel">
+        <h2>Segment × hour heat map <span id="inxHeatNote"></span><i class="help" data-help="Each row is one INRIX TMC segment ordered along US-9 in the direction of travel, each column an hour of day. Cell colour is the metric chosen in the filters, in the same classes as the map legend (edit the limits there). INRIX cells aggregate the four 15-minute slots of the hour (n-weighted); bus cells use the bus traversals that entered the segment in that hour. Click a cell to zoom the map to the segment.">?</i></h2>
+        <div id="cInxHeatNB" class="chart" style="height:260px"></div>
+        <div id="cInxHeatSB" class="chart" style="height:260px"></div>
+      </div>
+      <div class="panel">
+        <h2>Bus vs general traffic along the corridor <span id="inxCorrNote"></span><i class="help" data-help="Per INRIX segment (x = mile along US-9 at the segment midpoint) for the current time window: INRIX mean speed, bus speed including stops, and bus moving speed. Bus values come from runs matched to the same segment; the AVL extract covers roughly mile 4 to 22. Click a point to zoom the map to the segment.">?</i></h2>
+        <div id="cInxCorrNB" class="chart" style="height:240px"></div>
+        <div id="cInxCorrSB" class="chart" style="height:240px"></div>
+      </div>
+      <div class="panel"><h2>Bus vs general traffic by hour <span id="inxHourNote"></span><i class="help" data-help="All segments with a bus comparison, by hour the bus entered the segment: length-weighted speeds (sum of segment miles / sum of median seconds) for general traffic in the same 15-minute slots, for buses including stops, and for buses excluding stopped time. Always the full day; the shaded band is the time window from the filters.">?</i></h2><div id="cInxHour" class="chart" style="height:220px"></div></div>
+      <div class="panel"><h2>Bus / traffic time ratio by hour <span>(1.0 = bus as fast as general traffic)</span><i class="help" data-help="Sum of bus median seconds divided by the sum of INRIX median seconds over the same segments, per hour of entry. Solid = bus time including stops; dashed = moving time only, i.e. the gap left after removing dwell and other stopped time.">?</i></h2><div id="cInxRatioHour" class="chart" style="height:200px"></div></div>
+      <div class="panel"><h2>Per-run bus / traffic ratio <span id="inxRunsNote"></span><i class="help" data-help="Each run is one bus trip matched to its AVL pings; its bus time and the INRIX time of the same slots are summed over every INRIX segment it traversed. Histogram of the ratio per run, by direction, for the current route / day / period filters. Hollow bars exclude stopped time.">?</i></h2><div id="cInxRuns" class="chart" style="height:220px"></div></div>
+      <div class="panel"><h2>Segment-hour comparison <span id="inxScatterNote"></span><i class="help" data-help="One point per segment and hour of day: INRIX median travel time against the bus median over the same segment. Points above the 1:1 line are segments where buses are slower than general traffic; the hollow series removes stopped time. Click a point to zoom the map to the segment.">?</i></h2><div id="cInxScatter" class="chart" style="height:300px"></div></div>
+      <div class="panel"><h2>Segment table <span id="inxTableNote"></span><i class="help" data-help="Every INRIX segment for the current filters: position along US-9, INRIX readings and travel-time statistics for the time window (median and p95 are n-weighted means of the 15-minute values; free-flow is the 5th percentile of all readings), and the bus comparison where runs exist. Click a header to sort; download from the Filters drawer.">?</i></h2>
+        <div class="tablewrap"><table id="tInxSegs"><thead></thead><tbody></tbody></table></div></div>
     </div>
   </section>
 </div>
@@ -320,8 +407,11 @@ const DATA = /*__DATA__*/null;
   const GOOD5 = ['#d73027', '#fc8d59', '#fee08b', '#91cf60', '#1a9850'];
   const SEQ5 = ['#cde2fb', '#86b6ef', '#3987e5', '#1c5cab', '#0d366b'];
   const DEV5 = ['#2a78d6', '#a6a5a0', '#fdae61', '#f46d43', '#d73027'];
-  // user-selectable schemes for the corridor metrics (heat map, map segments, snapped pings); 5 colours low -> high, good end last
+  // user-selectable schemes for the corridor metrics (heat map, map segments, snapped pings); colours low -> high, good end last.
+  // speed7 is the INRIX congestion-scan speed scale (0-10 purple ... 60+ green); speed metrics get its fixed 10 mph classes.
+  const SPEED7 = ['#7e2a8f', '#c0161c', '#ee3b2f', '#f7941d', '#f5e912', '#8cc63e', '#00953b'], SPEED7_BREAKS = [10, 20, 30, 40, 50, 60];
   const SCHEMES = {
+    speed7:  { div: true, c: SPEED7 },
     traffic: { div: true, c: GOOD5 },
     rdylbu:  { div: true, c: ['#d7191c', '#fdae61', '#ffffbf', '#abd9e9', '#2c7bb6'] },
     viridis: { c: ['#440154', '#3b528b', '#21918c', '#5ec962', '#fde725'] },
@@ -331,7 +421,7 @@ const DATA = /*__DATA__*/null;
   };
   // kind: 'good' = higher is better (speed), 'bad' = higher is worse (time), 'seq' = neutral count
   function ramp(kind) {
-    const sc = SCHEMES[$('fScheme').value] || SCHEMES.traffic;
+    const sc = SCHEMES[$('fScheme').value] || SCHEMES.speed7;
     let c = kind === 'seq' && sc.div ? [...SEQ5] : [...sc.c];
     if (kind === 'bad' && sc.div) c.reverse();
     if ($('lRevScale').checked) c.reverse();
@@ -350,20 +440,36 @@ const DATA = /*__DATA__*/null;
     p90_s:       { kind: 'bad', quant: true, f: v => v.toFixed(0) + ' s', name: 'p90 segment time', unit: 's', dp: 0 },
     med_s:       { kind: 'bad', quant: true, f: v => v.toFixed(0) + ' s', name: 'Median segment time', unit: 's', dp: 0 },
     n:           { kind: 'seq', quant: true, f: fmt.n, name: 'Observations', unit: '', dp: 0 },
+    // INRIX tab metrics (general traffic, and bus vs traffic on the same segments)
+    tti:         { kind: 'bad', breaks: [1.1, 1.25, 1.5, 2], f: fmt.f2, name: 'Travel-time index', unit: '', dp: 2 },
+    pti:         { kind: 'bad', breaks: [1.25, 1.5, 2, 3], f: fmt.f2, name: 'Planning-time index', unit: '', dp: 2 },
+    inx_mph:     { kind: 'good', breaks: [15, 25, 35, 45], f: v => v.toFixed(0) + ' mph', name: 'INRIX mean speed', unit: 'mph', dp: 0 },
+    inx_s:       { kind: 'bad', quant: true, f: v => v.toFixed(0) + ' s', name: 'INRIX median travel time', unit: 's', dp: 0 },
+    inx_n:       { kind: 'seq', quant: true, f: fmt.n, name: 'INRIX readings', unit: '', dp: 0 },
+    bus_ratio:   { kind: 'bad', breaks: [1, 1.25, 1.5, 2], f: fmt.f2, name: 'Bus / traffic time (incl. stops)', unit: '', dp: 2 },
+    bus_ratio_mov: { kind: 'bad', breaks: [0.9, 1, 1.1, 1.25], f: fmt.f2, name: 'Bus moving / traffic time', unit: '', dp: 2 },
+    bus_mph:     { kind: 'good', breaks: [10, 15, 22, 30], f: v => v.toFixed(0) + ' mph', name: 'Bus speed (incl. stops)', unit: 'mph', dp: 0 },
+    bus_mov_mph: { kind: 'good', breaks: [15, 25, 35, 45], f: v => v.toFixed(0) + ' mph', name: 'Bus moving speed', unit: 'mph', dp: 0 },
+    bus_stopped: { kind: 'bad', breaks: [0.05, 0.1, 0.2, 0.3], f: fmt.pct, name: 'Bus stopped share', unit: '', dp: 2 },
+    bus_n:       { kind: 'seq', quant: true, f: fmt.n, name: 'Bus traversals', unit: '', dp: 0 },
   };
   // class breaks: user overrides (typed into the map legend) win over the fixed / quantile defaults.
   // lastBreaks remembers what the map used so the heat map colours with the same classes.
   const BRK = {}, lastBreaks = {};
-  function breaksFor(key, values) {
-    const s = SCALES[key];
-    if (BRK[key]) return BRK[key];
-    if (s.quant) { const v = values.filter(x => x != null); return [0.2, 0.4, 0.6, 0.8].map(q => quantile(v, q) ?? 0); }
-    return s.breaks;
+  // n = number of classes (the scheme's colour count): n-1 limits. Speed metrics under a 7-colour scheme use the INRIX 10 mph classes;
+  // other fixed limits are resampled between their first and last value; quantile metrics split the values evenly.
+  function breaksFor(key, values, n = 5) {
+    const s = SCALES[key], k = n - 1;
+    if (BRK[key] && BRK[key].length === k) return BRK[key];
+    if (!s.quant && s.breaks && s.breaks.length === k) return s.breaks;
+    if (s.unit === 'mph' && k === SPEED7_BREAKS.length) return SPEED7_BREAKS;
+    if (!s.quant && s.breaks) { const lo = s.breaks[0], hi = s.breaks[s.breaks.length - 1]; return Array.from({ length: k }, (_, i) => +(lo + (hi - lo) * i / (k - 1)).toFixed(s.dp ?? 2)); }
+    const v = values.filter(x => x != null); return Array.from({ length: k }, (_, i) => quantile(v, (i + 1) / n) ?? 0);
   }
   function quantile(arr, q) { if (!arr.length) return null; const a = [...arr].sort((x, y) => x - y); return a[Math.min(a.length - 1, Math.floor(q * (a.length - 1)))]; }
   function median(a) { return quantile(a, 0.5); }
   function makeScale(key, values) {
-    const s = SCALES[key]; const breaks = breaksFor(key, values); const colors = s.kind ? ramp(s.kind) : s.colors;
+    const s = SCALES[key]; const colors = s.kind ? ramp(s.kind) : s.colors; const breaks = breaksFor(key, values, colors.length);
     lastBreaks[key] = breaks;
     const color = v => { if (v == null) return '#bdbcb7'; let i = 0; while (i < breaks.length && v >= breaks[i]) i++; return colors[i]; };
     let labels, title = `<b>${s.name}</b>`;
@@ -390,7 +496,8 @@ const DATA = /*__DATA__*/null;
   if (!HAS_HOURS) $('fHourFrom').closest('label').style.display = 'none';
   const state = () => { const a = +$('fHourFrom').value, b = +$('fHourTo').value, h0 = Math.min(a, b), h1 = Math.max(a, b);
     return { route: fRoute.value, dir: fDir.value, day: fDay.value, period: fPeriod.value, color: fColor.value,
-             segcolor: $('fSegColor').value, minmi: +$('fMinMi').value, h0, h1, hours: HAS_HOURS && !(h0 === 0 && h1 === 23) }; };
+             segcolor: $('fSegColor').value, minmi: +$('fMinMi').value, h0, h1, hours: HAS_HOURS && !(h0 === 0 && h1 === 23),
+             win: $('fInxWin').value || 'all', dow: $('fInxDow').value, ixmetric: $('fInxMetric').value, ixtime: $('fInxTime').value, ixbin: +$('fInxBin').value }; };
   const periodHours = { all: [0, 24], early: [0, 6], am: [6, 9], mid: [9, 15], pm: [15, 19], eve: [19, 24] };
   const selText = el => el.options[el.selectedIndex].text;
   const periodText = s => s.hours ? `hours ${pad(s.h0)}–${pad(s.h1)}` : selText(fPeriod);
@@ -406,8 +513,9 @@ const DATA = /*__DATA__*/null;
   }
   $('btnFilters').onclick = () => setDrawer(!drawerOpen);
   $('mapcol').addEventListener('transitionend', () => invalidateMaps());
-  function resizeCharts() { ['cRunNB', 'cRunSB', 'cStopPie', 'cBA', 'cSotp', 'cOtp', 'cDaily', 'cTT', 'cCorrTT', 'cProf', 'cSlow', 'cCorrHist', 'cSelRoute', 'cSelHour', 'cHeatNB', 'cHeatSB'].forEach(id => { const el = $(id); if (el && el.offsetParent) { try { Plotly.Plots.resize(el); } catch (e) {} } }); }
-  const TAB_MAP = { perf: 'map', corr: 'map2', runs: 'map3' }, TAB_DRAWER = { perf: 'drawerPerf', corr: 'drawerCorr', runs: 'drawerRuns' };
+  function resizeCharts() { ['cRunNB', 'cRunSB', 'cStopPie', 'cBA', 'cSotp', 'cOtp', 'cDaily', 'cTT', 'cCorrTT', 'cProf', 'cSlow', 'cCorrHist', 'cSelRoute', 'cSelHour', 'cHeatNB', 'cHeatSB',
+    'cInxDist', 'cInxHeatNB', 'cInxHeatSB', 'cInxCorrNB', 'cInxCorrSB', 'cInxHour', 'cInxRatioHour', 'cInxRuns', 'cInxScatter'].forEach(id => { const el = $(id); if (el && el.offsetParent) { try { Plotly.Plots.resize(el); } catch (e) {} } }); }
+  const TAB_MAP = { perf: 'map', corr: 'map2', runs: 'map3', inrix: 'map4' }, TAB_DRAWER = { perf: 'drawerPerf', corr: 'drawerCorr', runs: 'drawerRuns', inrix: 'drawerInrix' };
   function setTab(t) {
     activeTab = t;
     document.querySelectorAll('.tabs button').forEach(b => b.classList.toggle('active', b.dataset.tab === t));
@@ -457,12 +565,13 @@ const DATA = /*__DATA__*/null;
     m.setBase($('fBase').value);
     return m;
   }
-  const map = mkMap('map'), map2 = mkMap('map2'), map3 = mkMap('map3');
-  const MAPS = { perf: map, corr: map2, runs: map3 };
+  const map = mkMap('map'), map2 = mkMap('map2'), map3 = mkMap('map3'), map4 = mkMap('map4');
+  const MAPS = { perf: map, corr: map2, runs: map3, inrix: map4 };
   const gLines = L.layerGroup().addTo(map), gStops = L.layerGroup().addTo(map), gPings = L.layerGroup();
   const gSegs = L.layerGroup().addTo(map2), gCStops = L.layerGroup().addTo(map2), gCPings = L.layerGroup();
   const gRunRoad = L.layerGroup().addTo(map3), gRunStops = L.layerGroup().addTo(map3), gRunPts = L.layerGroup().addTo(map3);
-  let selBounds = null, legendHtml = { perf: '', corr: '', runs: '' }, noteText = { perf: '', corr: '', runs: '' };
+  const gInxRoad = L.layerGroup().addTo(map4), gInxSegs = L.layerGroup().addTo(map4), gInxStops = L.layerGroup().addTo(map4), gInxPings = L.layerGroup();
+  let selBounds = null, legendHtml = { perf: '', corr: '', runs: '', inrix: '' }, noteText = { perf: '', corr: '', runs: '', inrix: '' };
   $('fitSel').onclick = () => { if (selBounds) map.fitBounds(selBounds.pad(0.05)); };
   function updateMapOverlays() { $('mapLegend').innerHTML = legendHtml[activeTab]; $('mapNote').textContent = noteText[activeTab]; }
 
@@ -829,10 +938,10 @@ const DATA = /*__DATA__*/null;
   }
   // snapped AVL pings along the road, binned every 0.05 mi per direction (from njt_corridor_pings.py)
   const RB = CR.roadbin_cols ? Object.fromEntries(CR.roadbin_cols.map((c, i) => [c, i])) : {};
-  function roadPingLayer(s, on) {
-    gCPings.clearLayers();
-    if (!on) { if (map2.hasLayer(gCPings)) map2.removeLayer(gCPings); return ''; }
-    if (!CR.roadbins || !CR.roadbins.length) return pingLayer(s, gCPings, map2, true);   // fallback: raw grid
+  function roadPingLayer(s, on, group = gCPings, mapObj = map2) {
+    group.clearLayers();
+    if (!on) { if (mapObj.hasLayer(group)) mapObj.removeLayer(group); return ''; }
+    if (!CR.roadbins || !CR.roadbins.length) return pingLayer(s, group, mapObj, true);   // fallback: raw grid
     const key = s.day === 'weekend' ? 'weekend' : (s.period === 'all' ? 'all' : s.period), d = corrDir(s);
     const rows = CR.roadbins.filter(x => x[RB.key] === key && (!d || x[RB.dir] === d)), sc = makeScale('ping_mph', []);
     const nmax = quantile(rows.map(x => x[RB.n]), 0.98) || 1;
@@ -843,10 +952,10 @@ const DATA = /*__DATA__*/null;
         lat += sign * 0.00022 * dx / L_; lon -= sign * 0.00022 * dy / L_; }
       L.circleMarker([lat, lon], { radius: 2 + 3 * Math.sqrt(Math.min(1, x[RB.n] / nmax)), stroke: false, fillColor: sc.color(x[RB.med_mph]), fillOpacity: 0.85 })
         .bindTooltip(`${x[RB.dir]} · mile ${x[RB.pos_mi].toFixed(2)} · ${x[RB.n].toLocaleString()} pings, ${x[RB.vehicles]} vehicles · median moving ${x[RB.med_mph] == null ? '–' : x[RB.med_mph] + ' mph'} · stopped ${fmt.pct(x[RB.stopped_share])}`)
-        .addTo(gCPings);
+        .addTo(group);
     });
-    if (!map2.hasLayer(gCPings)) gCPings.addTo(map2);
-    gCPings.eachLayer(l => l.bringToBack && l.bringToBack());
+    if (!mapObj.hasLayer(group)) group.addTo(mapObj);
+    group.eachLayer(l => l.bringToBack && l.bringToBack());
     return ` · snapped pings: ${key === 'all' ? 'all days' : key === 'weekend' ? 'weekend' : 'weekday ' + key} (${rows.length.toLocaleString()} road bins)`;
   }
   function drawCorrKpis(s, trips, segs) {
@@ -997,6 +1106,13 @@ const DATA = /*__DATA__*/null;
       return [a.r === 'all' ? 'All' : a.r, CL[a.f][1], CL[a.t][1], linkDir(a.f, a.t), mi, q.n, Math.round(q.mean), q.med, q.p25, q.p75, q.p90, q.min, q.max, mi / (q.med / 3600)]; });
     makeTable('tSel', 'selTableNote', SELCOLS, SELC, selTableRows, selSort, 500, 'route × link rows');
   }
+  // stepped colour scale for Plotly heat maps: one flat band per class, bounded by the legend's limits (values beyond the ends clamp to the end colours)
+  function stepScale(colors, breaks) {
+    const last = breaks[breaks.length - 1], bstep = Math.max((last - breaks[0]) / Math.max(1, breaks.length - 1), 1e-6), zmin = breaks[0] - bstep, zmax = last + bstep;
+    const pos = v => Math.min(1, Math.max(0, (v - zmin) / (zmax - zmin)));
+    const scale = []; colors.forEach((c, i) => { scale.push([i === 0 ? 0 : pos(breaks[i - 1]), c], [i === colors.length - 1 ? 1 : pos(breaks[i]), c]); });
+    return { scale, zmin, zmax };
+  }
   // ---- segment x hour heat map (client-side from per-trip segment times; ignores the period filter, shades it instead)
   let heatRows = []; const heatClick = {};
   function heatData(s, dir, onlyKeys) {
@@ -1025,7 +1141,8 @@ const DATA = /*__DATA__*/null;
     heatRows = [];
     const hm = metric === 'med_mph' ? 'mph' : metric;   // cell key
     const label = { med_s: 'median s', min_per_mi: 'min/mi', med_mph: 'mph', p90_s: 'p90 s', n: 'obs' }[metric];
-    const colors = ramp(metric === 'med_mph' ? 'good' : metric === 'n' ? 'seq' : 'bad'), breaks0 = BRK[metric] || lastBreaks[metric], sdef = SCALES[metric];
+    const colors = ramp(metric === 'med_mph' ? 'good' : metric === 'n' ? 'seq' : 'bad'), sdef = SCALES[metric];
+    let breaks0 = BRK[metric] || lastBreaks[metric]; if (breaks0 && breaks0.length !== colors.length - 1) breaks0 = null;
     ['Northbound', 'Southbound'].forEach(dd => {
       const el = $(dd === 'Northbound' ? 'cHeatNB' : 'cHeatSB');
       if (!dirs.includes(dd)) { el.style.display = 'none'; return; }
@@ -1035,11 +1152,8 @@ const DATA = /*__DATA__*/null;
       const hs = [...Array(24).keys()];
       const z = rows.map(r => r.cells.map(c => c ? c[hm] : null));
       const cd = rows.map(r => r.cells.map(c => c ? [c.n, c.med_s, c.mph.toFixed(1), c.min_per_mi.toFixed(2), c.p90_s] : [0, null, '', '', null]));
-      const vals = z.flat().filter(v => v != null), breaks = breaks0 || breaksFor(metric, vals);
-      // stepped colour scale: one flat band per class, bounded by the legend's limits (values beyond the ends clamp to the end colours)
-      const bstep = Math.max((breaks[3] - breaks[0]) / 3, 1e-6), zmin = breaks[0] - bstep, zmax = breaks[3] + bstep;
-      const pos = v => Math.min(1, Math.max(0, (v - zmin) / (zmax - zmin)));
-      const scale = []; colors.forEach((c, i) => { scale.push([i === 0 ? 0 : pos(breaks[i - 1]), c], [i === colors.length - 1 ? 1 : pos(breaks[i]), c]); });
+      const vals = z.flat().filter(v => v != null), breaks = breaks0 || breaksFor(metric, vals, colors.length);
+      const { scale, zmin, zmax } = stepScale(colors, breaks);
       const lay = deep(base); lay.margin = { l: 210, r: 10, t: 22, b: 30 }; lay.hovermode = 'closest'; lay.xaxis.dtick = 3; lay.xaxis.title = { text: 'Hour of day', font: { size: 10 } };
       lay.yaxis = { autorange: 'reversed', tickfont: { size: 9 }, automargin: true }; lay.title = { text: `${dd} · ${rows.length} links · ${label}`, font: { size: 11, color: C.text2 }, x: 0, xanchor: 'left' };
       const [h0, h1] = periodHours[s.period];
@@ -1171,10 +1285,331 @@ const DATA = /*__DATA__*/null;
     runIdx.forEach(i => { const x = RUNS[i], [p, v, t] = RUN_PTS[i]; for (let j = 0; j < p.length; j++) rows.push([x[RC.trip_uid], x[RC.date], x[RC.route], x[RC.dir], x[RC.bus], t[j], (p[j] / 100).toFixed(2), v[j]]); });
     download('njt_run_pings.csv', csv(['trip_uid', 'date', 'route', 'dir', 'bus', 'elapsed_s', 'pos_mi', 'mph'], rows)); };
 
+  // ================= INRIX tab: general-traffic travel times + bus comparison on the same segments =================
+  const IX = DATA.inrix || {}, IX_OK = !!(IX.segs && IX.segs.length);
+  const IXS = IX.seg_cols ? Object.fromEntries(IX.seg_cols.map((c, i) => [c, i])) : {};
+  const IX_SEGS = (IX.segs || []).map(x => ({ id: x[IXS.id], dir: x[IXS.dir], label: x[IXS.label], mi: x[IXS.mi], order: x[IXS.order], pos_a: x[IXS.pos_a], pos_b: x[IXS.pos_b], pts: x[IXS.pts],
+    pos: x[IXS.pos_a] != null && x[IXS.pos_b] != null ? (x[IXS.pos_a] + x[IXS.pos_b]) / 2 : null }));
+  const IX_BY_ID = new Map(IX_SEGS.map(s => [s.id, s]));
+  const IXM = IX.meta || {}, IX_DT = IXM.daytype_labels || {}, IX_STATS = IXM.stats || [], IX_WIN = IX.windows || {};
+  if (IX_OK) { $('fInxWin').innerHTML = (IXM.windows || Object.keys(IX_WIN).map(k => [k, k])).map(w => `<option value="${w[0]}">${w[1]}</option>`).join(''); if ($('fInxWin').options.length < 2) $('fInxWin').closest('label').style.display = 'none'; }
+  const winText = () => { const el = $('fInxWin'); return el.options.length ? selText(el).replace(/\s*\(.*$/, '') : ''; };
+  const fmtTT = sec => sec == null || isNaN(sec) ? '–' : sec >= 120 ? (sec / 60).toFixed(1) + ' min' : sec.toFixed(0) + ' s';
+  const binLabel = b => `${pad(Math.floor(b / 4))}:${pad((b % 4) * 15)}`;
+  const ixDistCache = {};
+  function ixDist(win) {   // typed arrays per segment and day type for one date window (built on first use)
+    if (ixDistCache[win]) return ixDistCache[win];
+    const w = IX_WIN[win] || IX_WIN[Object.keys(IX_WIN)[0]], out = new Map();
+    if (w) for (const [id, d] of Object.entries(w.segments)) {
+      const by = {};
+      for (const [dt, arrs] of Object.entries(d.d)) { const o = {}; IX_STATS.forEach((k, i) => { o[k] = Float32Array.from(arrs[i], v => v == null ? NaN : v); }); by[dt] = o; }
+      const seg = IX_BY_ID.get(id);
+      out.set(id, { ff: d.ff, refSpd: d.ref_spd, refTT: d.ref_spd && seg && seg.mi ? seg.mi / d.ref_spd * 3600 : null, conf: d.conf_mean, dates: [d.date_min, d.date_max], by, sum: d.s || {} });
+    }
+    ixDistCache[win] = out; return out;
+  }
+  // bus comparison rows (inrix_bus_compare.py) as objects, indexed by tmc|route|daytype|period ("h07" = hour rows, route 0 = all)
+  const IX_BUS = new Map();
+  (IX.bus || []).forEach(x => { const o = {}; IX.bus_cols.forEach((c, i) => { o[c] = x[i]; }); IX_BUS.set([o.tmc, o.route, o.daytype, o.period].join('|'), o); });
+  const IX_HAS_BUS = IX_BUS.size > 0;
+  const IXRC = IX.run_cols ? Object.fromEntries(IX.run_cols.map((c, i) => [c, i])) : {};
+  const IX_RUNS = IX.runs || [];
+  const DOW_IDX = { mon: 0, tue: 1, wed: 2, thu: 3, fri: 4, sat: 5, sun: 6 };
+  const ixDay = s => s.dow !== 'day' ? s.dow : s.day;            // effective day type on the INRIX tab
+  const ixDayText = s => s.dow !== 'day' ? (IX_DT[s.dow] || s.dow) : selText(fDay);
+  // 15-min slots colouring the map: the slider slot, the Hours range, or the Period
+  function ixBins(s) { if (s.ixtime === 'bin') return [s.ixbin, s.ixbin]; if (s.hours) return [s.h0 * 4, s.h1 * 4 + 3]; const [a, b] = periodHours[s.period]; return [a * 4, b * 4 - 1]; }
+  const ixBinText = s => s.ixtime === 'bin' ? binLabel(s.ixbin) + '–' + binLabel((s.ixbin + 1) % 96) : periodText(s);
+  const ixHourShade = s => s.ixtime === 'bin' ? [Math.floor(s.ixbin / 4), Math.floor(s.ixbin / 4) + 1] : s.hours ? [s.h0, s.h1 + 1] : periodHours[s.period];
+  function ixAgg(d, dt, b0, b1) {   // n-weighted mean of the 15-min statistics over slots b0..b1
+    const a = d && d.by[dt]; if (!a) return null;
+    let n = 0, p50 = 0, p95 = 0, mean = 0, spd = 0, ns = 0;
+    for (let b = b0; b <= b1; b++) { const k = a.n[b]; if (!k || isNaN(a.p50[b])) continue; n += k; p50 += a.p50[b] * k; p95 += a.p95[b] * k; mean += a.mean[b] * k; if (!isNaN(a.spd[b])) { spd += a.spd[b] * k; ns += k; } }
+    return n ? { n, p50: p50 / n, p95: p95 / n, mean: mean / n, spd: ns ? spd / ns : null, tti: d.ff > 0 ? p50 / n / d.ff : null, pti: d.ff > 0 ? p95 / n / d.ff : null } : null;
+  }
+  const busGet = (tmc, rt, dt, pk) => IX_BUS.get([tmc, rt, dt, pk].join('|')) || null;
+  const BUS_W = ['bus_med_s', 'bus_p25_s', 'bus_p75_s', 'bus_mov_med_s', 'stopped_share', 'inrix_med_s', 'inrix_mph', 'ratio_med', 'ratio_mov_med'];
+  function busRow(tmc, s) {   // bus comparison for the current route / day / time window (an hour range combines the hourly rows, n-weighted)
+    const rt = s.route === 'all' ? 0 : +s.route, dt = ixDay(s);
+    if (s.ixtime === 'bin') return busGet(tmc, rt, dt, 'h' + pad(Math.floor(s.ixbin / 4)));
+    if (!s.hours) return busGet(tmc, rt, dt, s.period);
+    let acc = null;
+    for (let h = s.h0; h <= s.h1; h++) { const r = busGet(tmc, rt, dt, 'h' + pad(h)); if (!r) continue;
+      if (!acc) { acc = { tmc, route: rt, daytype: dt, period: 'hours', n: 0, trips: 0 }; BUS_W.forEach(c => { acc[c] = 0; }); }
+      acc.n += r.n; acc.trips += r.trips; BUS_W.forEach(c => { acc[c] += (r[c] || 0) * r.n; }); }
+    if (!acc) return null;
+    BUS_W.forEach(c => { acc[c] /= acc.n; });
+    const seg = IX_BY_ID.get(tmc); acc.bus_mph = seg && acc.bus_med_s ? seg.mi / (acc.bus_med_s / 3600) : null; acc.bus_mov_mph = seg && acc.bus_mov_med_s ? seg.mi / (acc.bus_mov_med_s / 3600) : null;
+    return acc;
+  }
+  const IX_METRIC_BUS = { bus_ratio: 'ratio_med', bus_ratio_mov: 'ratio_mov_med', bus_mph: 'bus_mph', bus_mov_mph: 'bus_mov_mph', bus_stopped: 'stopped_share', bus_n: 'n' };
+  function ixValue(metric, agg, bus) {
+    if (IX_METRIC_BUS[metric]) return bus ? bus[IX_METRIC_BUS[metric]] : null;
+    if (!agg) return null;
+    return metric === 'tti' ? agg.tti : metric === 'pti' ? agg.pti : metric === 'inx_mph' ? agg.spd : metric === 'inx_s' ? agg.p50 : agg.n;
+  }
+  function ixRows(s) {   // one record per segment for the current filters (map, KPIs, table, corridor chart)
+    const d = ixDist(s.win), dt = ixDay(s), [b0, b1] = ixBins(s), dir = corrDir(s);
+    return IX_SEGS.filter(seg => !dir || seg.dir === dir).map(seg => { const dd = d.get(seg.id) || null, agg = ixAgg(dd, dt, b0, b1), bus = busRow(seg.id, s); return { seg, d: dd, agg, bus, v: ixValue(s.ixmetric, agg, bus) }; });
+  }
+  let ixSel = null, ixRowsNow = [], ixDistRows = null, ixTableRows = [], ixRunsNow = [], ixPopup = null;
+  const ixLines = new Map();
+  function zoomToIxSeg(id) { const seg = IX_BY_ID.get(id); if (!seg) return; if (ixSel !== id) { ixSel = id; const s = state(); drawInxMap(s, ixRowsNow); drawInxDist(s); writeHash(); }
+    map4.fitBounds(L.latLngBounds(seg.pts), { padding: [60, 60], maxZoom: 15, animate: false }); ixShowPopup(seg.pts[Math.floor(seg.pts.length / 2)]); }
+  // ---- map popup for the selected segment: compact distribution chart (inline SVG) + stats, like the stand-alone page's panel
+  const esc = t => String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  function ixPopupHtml(id, s) {
+    const seg = IX_BY_ID.get(id), d = ixDist(s.win).get(id), dt = ixDay(s);
+    if (!seg || !d || !d.by[dt]) return `<div class="head"><b>${esc(seg ? seg.label : id)}</b> <span>no INRIX readings for this day type</span></div>`;
+    const a = d.by[dt], W = 430, H = 175, m = { t: 8, r: 8, b: 18, l: 40 }, iw = W - m.l - m.r, ih = H - m.t - m.b;
+    const defined = b => !isNaN(a.p5[b]) && !isNaN(a.p95[b]);
+    const [b0, b1] = ixBins(s), rt = s.route === 'all' ? 0 : +s.route;
+    const busRows = []; for (let h = 0; h < 24; h++) { const r = busGet(id, rt, dt, 'h' + pad(h)); if (r) busRows.push([h, r]); }
+    let top = 0; for (let b = 0; b < 96; b++) if (!isNaN(a.p95[b])) top = Math.max(top, a.p95[b]);
+    busRows.forEach(([, r]) => { top = Math.max(top, r.bus_p75_s || 0); });
+    top = Math.max(top, d.ff || 0, d.refTT || 0) * 1.08 || 60;
+    const inMin = top > 120, u = v => inMin ? v / 60 : v, unit = inMin ? 'min' : 's';
+    const X = b => (m.l + (b + 0.5) / 96 * iw).toFixed(1), Y = v => (m.t + ih - Math.min(v, top) / top * ih).toFixed(1);
+    const band = (lo, hi) => { let out = '', run = [];
+      const flush = () => { if (run.length) { out += 'M' + run.map(b => X(b) + ',' + Y(a[hi][b])).join('L') + 'L' + run.slice().reverse().map(b => X(b) + ',' + Y(a[lo][b])).join('L') + 'Z'; run = []; } };
+      for (let b = 0; b < 96; b++) { if (!isNaN(a[lo][b]) && !isNaN(a[hi][b])) run.push(b); else flush(); } flush(); return out; };
+    let p50 = '', pen = false; for (let b = 0; b < 96; b++) { if (isNaN(a.p50[b])) { pen = false; continue; } p50 += (pen ? 'L' : 'M') + X(b) + ',' + Y(a.p50[b]); pen = true; }
+    let bus = '';
+    busRows.forEach(([h, r]) => { const x = X(h * 4 + 1.5);
+      bus += `<line x1="${x}" x2="${x}" y1="${Y(r.bus_p25_s)}" y2="${Y(r.bus_p75_s)}" stroke="${C.s2}" stroke-width="1"/><circle cx="${x}" cy="${Y(r.bus_med_s)}" r="3.5" fill="${C.s2}"><title>${pad(h)}:00 bus median ${fmtTT(r.bus_med_s)} (n=${r.n})</title></circle>` +
+        `<circle cx="${x}" cy="${Y(r.bus_mov_med_s)}" r="3" fill="${C.surface}" stroke="${C.s2}" stroke-width="1.5"><title>${pad(h)}:00 bus moving ${fmtTT(r.bus_mov_med_s)}</title></circle>`; });
+    const yt = [0, top / 2, top].map((v, i) => `<line x1="${m.l}" x2="${W - m.r}" y1="${Y(v)}" y2="${Y(v)}" stroke="${C.grid}"/><text x="${m.l - 4}" y="${+Y(v) + 3}" text-anchor="end">${v ? u(v).toFixed(inMin ? 1 : 0) : 0}${i === 2 ? ' ' + unit : ''}</text>`).join('');
+    const xt = [0, 6, 12, 18, 24].map(h => `<text x="${X(h * 4 - 0.5)}" y="${H - 4}" text-anchor="middle">${pad(h % 24)}:00</text>`).join('');
+    const svg = `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="travel time by time of day">
+      <rect x="${X(b0 - 0.5)}" y="${m.t}" width="${(b1 - b0 + 1) / 96 * iw}" height="${ih}" fill="${C.text2}" opacity="0.08"/>${yt}${xt}
+      <path d="${band('p5', 'p95')}" fill="${C.s1}" opacity="0.14"/><path d="${band('p25', 'p75')}" fill="${C.s1}" opacity="0.3"/>
+      <path d="${p50}" fill="none" stroke="${C.s1}" stroke-width="2" stroke-linejoin="round"/>
+      <line x1="${m.l}" x2="${W - m.r}" y1="${Y(d.ff)}" y2="${Y(d.ff)}" stroke="${C.text2}" stroke-width="1.3" stroke-dasharray="5 4"/>
+      ${d.refTT ? `<line x1="${m.l}" x2="${W - m.r}" y1="${Y(d.refTT)}" y2="${Y(d.refTT)}" stroke="${C.s4}" stroke-width="1.3" stroke-dasharray="2 3"/>` : ''}${bus}</svg>`;
+    const agg = ixAgg(d, dt, b0, b1), br = busRow(id, s), sm = d.sum[dt] || {};
+    const stat = (v, l) => `<div><div class="v">${v}</div><div class="l">${l}</div></div>`;
+    return `<div class="head"><b>${esc(seg.label)}</b> <span>${esc(seg.id)} · ${seg.dir} · ${seg.mi.toFixed(2)} mi${seg.pos != null ? ' · mile ' + seg.pos.toFixed(1) : ''}</span></div>${svg}
+      <div class="key"><span><i style="border-color:${C.s1}"></i>median</span><span><i class="band" style="background:${C.s1};opacity:.3"></i>p25–p75</span><span><i class="band" style="background:${C.s1};opacity:.14"></i>p5–p95</span><span><i style="border-color:${C.text2};border-top-style:dashed"></i>free-flow ${fmtTT(d.ff)}</span>${d.refTT ? `<span><i style="border-color:${C.s4};border-top-style:dotted"></i>INRIX ref ${d.refSpd} mph</span>` : ''}${bus ? `<span><i style="border:0;width:8px;height:8px;border-radius:50%;background:${C.s2}"></i>bus median by hour (p25–p75)</span><span><i style="width:7px;height:7px;border:1.5px solid ${C.s2};border-radius:50%"></i>moving only</span>` : ''}</div>
+      <div class="stats">${stat(fmtTT(d.ff), 'free-flow')}${stat(agg ? fmtTT(agg.p50) : '–', 'median, window')}${stat(agg ? fmtTT(agg.p95) : '–', 'p95, window')}${stat(agg ? fmt.f2(agg.tti) : '–', 'TTI, window')}${stat(fmt.n(sm.n), 'readings, ' + (IX_DT[dt] || dt).toLowerCase())}
+      ${br ? stat(fmt.n(br.n), 'bus traversals') + stat(fmtTT(br.bus_med_s), 'bus median') + stat(fmtTT(br.bus_mov_med_s), 'bus moving') + stat(fmt.f2(br.ratio_med), 'bus / traffic') + stat(fmt.pct(br.stopped_share), 'stopped share') : ''}</div>
+      <div class="foot">${esc(winText())} · shaded = ${esc(ixBinText(s))} · ${esc(s.route === 'all' ? 'all routes' : 'route ' + s.route)} for bus values · more detail in the right-hand panel</div>`;
+  }
+  function ixShowPopup(latlng) {
+    if (!ixSel) { if (ixPopup) map4.closePopup(ixPopup); return; }
+    if (!ixPopup) ixPopup = L.popup({ maxWidth: 480, className: 'ixpop', autoPanPadding: [30, 30] });
+    ixPopup.setLatLng(latlng).setContent(ixPopupHtml(ixSel, state()));
+    if (!map4.hasLayer(ixPopup)) ixPopup.openOn(map4);
+  }
+  function drawInxMap(s, rows) {
+    gInxSegs.clearLayers(); gInxStops.clearLayers(); gInxRoad.clearLayers(); ixLines.clear();
+    const metric = s.ixmetric, sc = makeScale(metric, rows.map(r => r.v));
+    if ($('lInxRoad').checked && ROAD) {
+      L.polyline(ROAD.Northbound.map(p => [p[0], p[1]]), { color: C.s1, weight: 1.2, opacity: 0.5, dashArray: '4 3' }).bindTooltip('US-9 northbound carriageway (OSM)', { sticky: true }).addTo(gInxRoad);
+      L.polyline(ROAD.Southbound.map(p => [p[0], p[1]]), { color: C.s2, weight: 1.2, opacity: 0.5, dashArray: '4 3' }).bindTooltip('US-9 southbound carriageway (OSM)', { sticky: true }).addTo(gInxRoad);
+    }
+    rows.forEach(r => {
+      const seg = r.seg, selected = ixSel === seg.id, pts = offsetLine(seg.pts, seg.dir === 'Northbound' ? 1 : -1), a = r.agg, b = r.bus;
+      const tip = `<b>${seg.label}</b> · ${seg.id} · ${seg.dir}<br>${seg.mi.toFixed(2)} mi${seg.pos != null ? ' · mile ' + seg.pos.toFixed(1) : ''} · ${ixBinText(s)}, ${ixDayText(s)}<br>` +
+        (a ? `<b>INRIX</b>: median ${fmtTT(a.p50)} · p95 ${fmtTT(a.p95)} · free-flow ${fmtTT(r.d.ff)} · ${a.spd != null ? a.spd.toFixed(0) + ' mph' : '–'} · TTI ${fmt.f2(a.tti)} · PTI ${fmt.f2(a.pti)} · ${fmt.n(a.n)} readings` : '<b>INRIX</b>: no readings in this window') +
+        (b ? `<br><b>Bus</b>: ${fmt.n(b.n)} traversals · median ${fmtTT(b.bus_med_s)} (${fmt.f1(b.bus_mph)} mph) · moving ${fmtTT(b.bus_mov_med_s)} (${fmt.f1(b.bus_mov_mph)} mph) · stopped ${fmt.pct(b.stopped_share)}<br>bus / traffic ${fmt.f2(b.ratio_med)} (moving ${fmt.f2(b.ratio_mov_med)}) · traffic in the same slots ${fmtTT(b.inrix_med_s)}` : (IX_HAS_BUS ? '<br><i>no bus runs over this segment for these filters</i>' : '')) +
+        `<br><i>click to ${selected ? 'deselect' : 'open the distribution popup'}</i>`;
+      const pl = L.polyline(pts, selected ? { color: C.sel, weight: 10, opacity: 1 } : { color: sc.color(r.v), weight: 5.5, opacity: 0.92 })
+        .bindTooltip(tip, { sticky: true }).on('click', e => { ixSel = selected ? null : seg.id; drawInxMap(s, rows); drawInxDist(s); if (IX_HAS_BUS) drawInxScatter(s); ixShowPopup(e.latlng); writeHash(); }).addTo(gInxSegs);
+      if (selected) pl.bringToFront();
+      ixLines.set(seg.id, pl);
+    });
+    if ($('lInxStops').checked) (CR.locs || []).forEach(l => { L.circleMarker([l[2], l[3]], { radius: l[5] ? 3.5 : 2, color: l[5] ? C.text2 : C.surface, weight: l[5] ? 1.5 : 1, fillColor: '#fff', fillOpacity: 1 }).bindTooltip(`${l[1]} · mile ${l[4].toFixed(1)}${l[5] ? ' · timepoint' : ''}`).addTo(gInxStops); });
+    const pingNote = roadPingLayer(s, $('lInxPings').checked, gInxPings, map4);
+    legendHtml.inrix = sc.legend + `<span>${IX_METRIC_BUS[metric] ? 'bus runs matched to INRIX segments' : 'INRIX ' + ixBinText(s)} · NB offset right, SB left</span><span><i class="sw" style="background:${C.sel}"></i>selected</span>` +
+      ($('lInxRoad').checked && ROAD ? `<span><i class="sw" style="background:${C.s1};height:2px"></i>NB / <i class="sw" style="background:${C.s2};height:2px"></i>SB carriageway (OSM)</span>` : '') + ($('lInxPings').checked ? makeScale('ping_mph', []).legend : '');
+    noteText.inrix = `${rows.length} INRIX segments · ${rows.filter(r => r.v != null).length} with a value${pingNote}`;
+    if (ixPopup && map4.hasLayer(ixPopup)) { if (ixSel) ixPopup.setContent(ixPopupHtml(ixSel, s)); else map4.closePopup(ixPopup); }   // keep an open popup in step with the filters
+    updateMapOverlays();
+  }
+  // ---- selected segment: INRIX distribution by 15-min slot with the bus medians by hour on top
+  function drawInxDist(s) {
+    const el = $('cInxDist'), seg = ixSel ? IX_BY_ID.get(ixSel) : null, d = seg ? ixDist(s.win).get(ixSel) : null, dt = ixDay(s);
+    const fail = text => { Plotly.purge(el); showMsg('cInxDistMsg', text); $('kpis6').innerHTML = ''; $('inxSegTitle').textContent = text; ixDistRows = null; };
+    if (!seg || !d) return fail('click a segment on the map to see its travel-time distribution');
+    const a = d.by[dt]; if (!a) return fail('no INRIX readings for this day type');
+    showMsg('cInxDistMsg', '');
+    const xs = [...Array(96).keys()].map(b => b / 4 + 0.125), vals = k => Array.from(a[k], v => isNaN(v) ? null : v);
+    const p5 = vals('p5'), p25 = vals('p25'), p50 = vals('p50'), p75 = vals('p75'), p95 = vals('p95'), n = vals('n'), mean = vals('mean'), spd = vals('spd');
+    const top = Math.max(...p95.filter(v => v != null), d.refTT || 0, d.ff || 0), inMin = top > 120, u = v => v == null ? null : inMin ? v / 60 : v, unit = inMin ? 'min' : 's';
+    const band = (lo, hi, col, name) => { const x = [], y = []; let run = [];   // one polygon per run of populated slots, so gaps stay gaps
+      const flush = () => { if (run.length) { x.push(...run.map(b => xs[b]), ...run.slice().reverse().map(b => xs[b]), null); y.push(...run.map(b => u(hi[b])), ...run.slice().reverse().map(b => u(lo[b])), null); run = []; } };
+      for (let b = 0; b < 96; b++) { if (lo[b] != null && hi[b] != null) run.push(b); else flush(); } flush();
+      return { type: 'scatter', x, y, fill: 'toself', fillcolor: col, line: { width: 0 }, name, hoverinfo: 'skip', connectgaps: false }; };
+    const traces = [band(p5, p95, C.s1 + '1f', 'p5–p95'), band(p25, p75, C.s1 + '45', 'p25–p75'),
+      { type: 'scatter', mode: 'lines', x: xs, y: p50.map(u), name: 'INRIX median', line: { color: C.s1, width: 2 }, connectgaps: false,
+        customdata: xs.map((_, b) => [n[b] || 0, fmtTT(p5[b]), fmtTT(p95[b]), fmtTT(mean[b]), spd[b] == null ? '–' : spd[b].toFixed(1) + ' mph', binLabel(b)]),
+        hovertemplate: '%{customdata[5]} · median %{y:.1f} ' + unit + ' · p5 %{customdata[1]} · p95 %{customdata[2]} · mean %{customdata[3]} · %{customdata[4]} · %{customdata[0]} readings<extra></extra>' }];
+    const rt = s.route === 'all' ? 0 : +s.route, bh = [], bm = [], blo = [], bhi = [], bmov = [], bn = [];
+    for (let h = 0; h < 24; h++) { const r = busGet(ixSel, rt, dt, 'h' + pad(h)); if (!r) continue; bh.push(h + 0.5); bm.push(u(r.bus_med_s)); blo.push(u(r.bus_med_s - r.bus_p25_s)); bhi.push(u(r.bus_p75_s - r.bus_med_s)); bmov.push(u(r.bus_mov_med_s)); bn.push(r.n); }
+    if (bh.length) {
+      traces.push({ type: 'scatter', mode: 'markers', x: bh, y: bm, name: 'Bus median by hour (incl. stops)', marker: { color: C.s2, size: 8 }, error_y: { type: 'data', symmetric: false, array: bhi, arrayminus: blo, color: C.s2, thickness: 1.2, width: 3 }, customdata: bn, hovertemplate: 'bus %{y:.1f} ' + unit + ' (n=%{customdata})<extra></extra>' });
+      traces.push({ type: 'scatter', mode: 'markers', x: bh, y: bmov, name: 'Bus moving time', marker: { color: C.surface, size: 7, line: { color: C.s2, width: 2 } }, customdata: bn, hovertemplate: 'bus moving %{y:.1f} ' + unit + '<extra></extra>' });
+    }
+    const lay = deep(base); lay.hovermode = 'closest'; lay.margin = { l: 48, r: 10, t: 30, b: 34 }; lay.legend = { orientation: 'h', y: 1.02, yanchor: 'bottom', x: 0, font: { size: 10 } };
+    lay.xaxis = { title: { text: 'Time of day (15-min slots)', font: { size: 10 } }, range: [0, 24], gridcolor: C.grid, zeroline: false, tickvals: [0, 3, 6, 9, 12, 15, 18, 21, 24], ticktext: ['00:00', '03:00', '06:00', '09:00', '12:00', '15:00', '18:00', '21:00', '24:00'] };
+    lay.yaxis = { title: { text: `Travel time (${unit})`, font: { size: 10 } }, gridcolor: C.grid, zeroline: false, rangemode: 'tozero' };
+    const [b0, b1] = ixBins(s);
+    lay.shapes = [{ type: 'rect', xref: 'x', yref: 'paper', x0: b0 / 4, x1: (b1 + 1) / 4, y0: 0, y1: 1, fillcolor: C.text2, opacity: 0.08, line: { width: 0 } },
+      { type: 'line', xref: 'paper', x0: 0, x1: 1, y0: u(d.ff), y1: u(d.ff), line: { color: C.text2, width: 1.5, dash: 'dash' } }];
+    lay.annotations = [{ xref: 'paper', x: 1, y: u(d.ff), text: 'free-flow ' + fmtTT(d.ff), showarrow: false, xanchor: 'right', yanchor: 'bottom', font: { size: 10, color: C.text2 } }];
+    if (d.refTT) { lay.shapes.push({ type: 'line', xref: 'paper', x0: 0, x1: 1, y0: u(d.refTT), y1: u(d.refTT), line: { color: C.s4, width: 1.5, dash: 'dot' } }); lay.annotations.push({ xref: 'paper', x: 0, y: u(d.refTT), text: `INRIX reference ${d.refSpd} mph`, showarrow: false, xanchor: 'left', yanchor: 'bottom', font: { size: 10, color: C.s4 } }); }
+    Plotly.react(el, traces, lay, cfg);
+    const sm = d.sum[dt] || {}, agg = ixAgg(d, dt, b0, b1), bus = busRow(ixSel, s);
+    $('inxSegTitle').textContent = `${seg.label} · ${seg.id} · ${seg.dir} · ${seg.mi.toFixed(2)} mi${seg.pos != null ? ' · mile ' + seg.pos.toFixed(1) : ''} · ${ixDayText(s)}, ${winText()} · box = ${ixBinText(s)}`;
+    $('kpis6').innerHTML = kpiHtml([['Free-flow (p5)', fmtTT(d.ff)], ['Median, all hours', fmtTT(sm.p50)], ['p95, all hours', fmtTT(sm.p95)], ['PTI, all hours', fmt.f2(sm.pti)], ['Readings', fmt.n(sm.n)],
+      ['Median in window', agg ? fmtTT(agg.p50) : '–'], ['TTI in window', agg ? fmt.f2(agg.tti) : '–'],
+      ...(bus ? [['Bus traversals', fmt.n(bus.n)], ['Bus median', fmtTT(bus.bus_med_s)], ['Bus moving', fmtTT(bus.bus_mov_med_s)], ['Bus / traffic', fmt.f2(bus.ratio_med)], ['Stopped share', fmt.pct(bus.stopped_share)]] : [])]);
+    ixDistRows = xs.map((_, b) => [seg.id, seg.dir, seg.label, s.win, dt, binLabel(b), n[b], p5[b], p25[b], p50[b], p75[b], p95[b], mean[b], spd[b]]);
+  }
+  // ---- segment x hour heat map (INRIX slots aggregated per hour; bus rows per hour of entry)
+  const ixHeatRows = {};
+  function drawInxHeat(s) {
+    const metric = s.ixmetric, sdef = SCALES[metric], d = ixDist(s.win), dt = ixDay(s), dir = corrDir(s), dirs = dir ? [dir] : ['Northbound', 'Southbound'];
+    const colors = ramp(sdef.kind), rt = s.route === 'all' ? 0 : +s.route, label = sdef.name + (sdef.unit ? ' (' + sdef.unit + ')' : '');
+    let breaks0 = BRK[metric] || lastBreaks[metric]; if (breaks0 && breaks0.length !== colors.length - 1) breaks0 = null;
+    const [h0, h1] = ixHourShade(s), hs = [...Array(24).keys()];
+    ['Northbound', 'Southbound'].forEach(dd => {
+      const el = $(dd === 'Northbound' ? 'cInxHeatNB' : 'cInxHeatSB');
+      if (!dirs.includes(dd)) { el.style.display = 'none'; return; }
+      el.style.display = '';
+      const segs = IX_SEGS.filter(x => x.dir === dd).sort((a, b) => dd === 'Northbound' ? (a.pos ?? 0) - (b.pos ?? 0) : (b.pos ?? 0) - (a.pos ?? 0));
+      const cells = segs.map(seg => hs.map(h => ({ agg: ixAgg(d.get(seg.id), dt, h * 4, h * 4 + 3), bus: busGet(seg.id, rt, dt, 'h' + pad(h)) })));
+      const z = cells.map(row => row.map(c => ixValue(metric, c.agg, c.bus)));
+      const cd = cells.map(row => row.map(c => [c.agg ? c.agg.n : 0, c.agg ? fmtTT(c.agg.p50) : '–', c.agg && c.agg.spd != null ? c.agg.spd.toFixed(0) : '–', c.agg ? fmt.f2(c.agg.tti) : '–', c.bus ? c.bus.n : 0, c.bus ? fmtTT(c.bus.bus_med_s) : '–', c.bus ? fmt.f2(c.bus.ratio_med) : '–']));
+      const vals = z.flat().filter(v => v != null), breaks = breaks0 || breaksFor(metric, vals, colors.length), { scale, zmin, zmax } = stepScale(colors, breaks);
+      const labels = segs.map(seg => `${seg.label.slice(0, 24)} · ${seg.id.slice(3)}`);
+      const lay = deep(base); lay.margin = { l: 210, r: 10, t: 22, b: 30 }; lay.hovermode = 'closest'; lay.xaxis.dtick = 3; lay.xaxis.title = { text: 'Hour of day', font: { size: 10 } };
+      lay.yaxis = { autorange: 'reversed', tickfont: { size: 9 }, automargin: true }; lay.title = { text: `${dd} · ${segs.length} segments · ${label}`, font: { size: 11, color: C.text2 }, x: 0, xanchor: 'left' };
+      if (s.ixtime === 'bin' || s.hours || s.period !== 'all') lay.shapes = [{ type: 'rect', x0: h0 - 0.5, x1: h1 - 0.5, y0: -0.5, y1: segs.length - 0.5, line: { color: C.text, width: 1.5 }, fillcolor: 'rgba(0,0,0,0)' }];
+      const hh = Math.max(200, Math.min(900, 70 + segs.length * 13)); el.style.height = hh + 'px'; lay.height = hh;
+      Plotly.react(el, [{ type: 'heatmap', x: hs, y: labels, z, customdata: cd, colorscale: scale, zmin, zmax, xgap: 1, ygap: 1, hoverongaps: false,
+        colorbar: { thickness: 8, len: 0.9, tickfont: { size: 9 }, title: { text: sdef.unit || '', font: { size: 9 } }, tickvals: breaks, ticktext: breaks.map(b => (+b).toFixed(sdef.dp)) },
+        hovertemplate: '%{y}<br>hour %{x}: %{z:.2f}<br>INRIX: %{customdata[0]} readings · median %{customdata[1]} · %{customdata[2]} mph · TTI %{customdata[3]}<br>bus: %{customdata[4]} traversals · median %{customdata[5]} · bus / traffic %{customdata[6]}<br><i>click to zoom the map to this segment</i><extra></extra>' }], lay, cfg);
+      ixHeatRows[dd] = segs;
+      if (!el._zoomBound && typeof el.on === 'function') { el._zoomBound = true; el.on('plotly_click', ev => { const pt = ev.points && ev.points[0]; const rows_ = ixHeatRows[dd] || []; const ri = pt && Array.isArray(pt.pointNumber) ? pt.pointNumber[0] : -1; const r = rows_[ri] || (pt && rows_.find(q => `${q.label.slice(0, 24)} · ${q.id.slice(3)}` === pt.y)); if (r) zoomToIxSeg(r.id); }); }
+    });
+    $('inxHeatNote').textContent = `${sdef.name} · ${ixDayText(s)}, ${winText()} · ${s.route === 'all' ? 'all routes' : 'route ' + s.route} for bus metrics · rows ordered in the direction of travel · box = ${ixBinText(s)}`;
+  }
+  // ---- speeds along the corridor per segment: INRIX vs bus (incl. stops) vs bus moving
+  const ixCorrClick = {};
+  function drawInxCorr(s, rows) {
+    const dir = corrDir(s), dirs = dir ? [dir] : ['Northbound', 'Southbound'];
+    ['Northbound', 'Southbound'].forEach(dd => {
+      const el = $(dd === 'Northbound' ? 'cInxCorrNB' : 'cInxCorrSB');
+      if (!dirs.includes(dd)) { el.style.display = 'none'; return; }
+      el.style.display = '';
+      const rr = rows.filter(r => r.seg.dir === dd && r.seg.pos != null).sort((a, b) => a.seg.pos - b.seg.pos);
+      ixCorrClick[dd] = rr;
+      const x = rr.map(r => r.seg.pos), txt = rr.map(r => `${r.seg.label} (${r.seg.id}) · ${r.seg.mi.toFixed(2)} mi`);
+      const tr = (y, name, col, dash, hollow) => ({ type: 'scatter', mode: 'lines+markers', x, y, name, text: txt, line: { color: col, width: 2, dash }, marker: hollow ? { color: C.surface, size: 6, line: { color: col, width: 2 } } : { color: col, size: 6 }, connectgaps: false, hovertemplate: '%{text}<br>' + name + ' %{y:.1f} mph<br><i>click to zoom the map</i><extra></extra>' });
+      const traces = [tr(rr.map(r => r.agg && r.agg.spd != null ? r.agg.spd : null), 'INRIX mean speed', C.s1)];
+      if (IX_HAS_BUS) { traces.push(tr(rr.map(r => r.bus ? r.bus.bus_mph : null), 'Bus (incl. stops)', C.s2)); traces.push(tr(rr.map(r => r.bus ? r.bus.bus_mov_mph : null), 'Bus moving', C.s2, 'dot', true)); }
+      const lay = deep(base); lay.hovermode = 'closest'; lay.margin.t = 26; lay.legend.y = 1.24; lay.xaxis.title = { text: `Miles along US-9 from Lakewood · ${dd}${dd === 'Southbound' ? ' (axis reversed: travel reads left → right)' : ''}`, font: { size: 10 } }; lay.yaxis.title = { text: 'Speed (mph)', font: { size: 10 } }; lay.yaxis.rangemode = 'tozero';
+      if (dd === 'Southbound') lay.xaxis.autorange = 'reversed';
+      Plotly.react(el, traces, lay, cfg);
+      if (!el._zoomBound && typeof el.on === 'function') { el._zoomBound = true; el.on('plotly_click', ev => { const pt = ev.points && ev.points[0]; const r = pt && (ixCorrClick[dd] || [])[pt.pointNumber]; if (r) zoomToIxSeg(r.seg.id); }); }
+    });
+    $('inxCorrNote').textContent = `${ixBinText(s)}, ${ixDayText(s)} · ${s.route === 'all' ? 'all routes' : 'route ' + s.route} · click a point to zoom the map`;
+  }
+  // ---- corridor-wide speeds and bus / traffic ratio by hour of entry (length-weighted over segments with bus runs)
+  function drawInxHour(s) {
+    const rt = s.route === 'all' ? 0 : +s.route, dt = ixDay(s), dir = corrDir(s), hs = [...Array(24).keys()], acc = hs.map(() => ({ mi: 0, bus: 0, mov: 0, inx: 0, n: 0 }));
+    IX_SEGS.forEach(seg => { if (dir && seg.dir !== dir) return; hs.forEach(h => { const r = busGet(seg.id, rt, dt, 'h' + pad(h)); if (!r || r.inrix_med_s == null) return; const a = acc[h]; a.mi += seg.mi; a.bus += r.bus_med_s; a.mov += r.bus_mov_med_s; a.inx += r.inrix_med_s; a.n += r.n; }); });
+    const ok = hs.filter(h => acc[h].n >= 10 && acc[h].mi > 0), spd = (h, k) => acc[h].mi / (acc[h][k] / 3600), [h0, h1] = ixHourShade(s);
+    const shade = (s.ixtime === 'bin' || s.hours || s.period !== 'all') ? [{ type: 'rect', xref: 'x', yref: 'paper', x0: h0 - 0.5, x1: h1 - 0.5, y0: 0, y1: 1, fillcolor: C.text2, opacity: 0.08, line: { width: 0 } }] : [];
+    const lay = deep(base); lay.xaxis.title = { text: 'Hour the bus entered the segment', font: { size: 10 } }; lay.xaxis.dtick = 3; lay.xaxis.range = [-0.5, 23.5]; lay.yaxis.title = { text: 'Speed (mph)', font: { size: 10 } }; lay.yaxis.rangemode = 'tozero'; lay.margin.t = 26; lay.legend.y = 1.24; lay.shapes = shade;
+    const mk = (k, name, col, dash, hollow) => ({ type: 'scatter', mode: 'lines+markers', x: ok, y: ok.map(h => spd(h, k)), name, line: { color: col, width: 2, dash }, marker: hollow ? { color: C.surface, size: 6, line: { color: col, width: 2 } } : { color: col, size: 5 }, customdata: ok.map(h => [acc[h].n, acc[h].mi.toFixed(1)]), hovertemplate: name + ' %{y:.1f} mph (n=%{customdata[0]}, %{customdata[1]} segment-mi)<extra></extra>' });
+    Plotly.react($('cInxHour'), [mk('inx', 'General traffic (INRIX, same slots)', C.s1), mk('bus', 'Bus incl. stops', C.s2), mk('mov', 'Bus moving', C.s2, 'dot', true)], lay, cfg);
+    const lay2 = deep(lay); lay2.yaxis = { title: { text: 'Bus / traffic time', font: { size: 10 } }, gridcolor: C.grid, zeroline: false }; lay2.shapes = [...shade, { type: 'line', xref: 'paper', x0: 0, x1: 1, y0: 1, y1: 1, line: { color: C.text2, width: 1, dash: 'dash' } }];
+    Plotly.react($('cInxRatioHour'), [
+      { type: 'scatter', mode: 'lines+markers', x: ok, y: ok.map(h => acc[h].bus / acc[h].inx), name: 'incl. stops', line: { color: C.sel, width: 2 }, marker: { color: C.sel, size: 5 }, hovertemplate: 'bus / traffic %{y:.2f}<extra>incl. stops</extra>' },
+      { type: 'scatter', mode: 'lines+markers', x: ok, y: ok.map(h => acc[h].mov / acc[h].inx), name: 'moving only', line: { color: C.sel, width: 2, dash: 'dash' }, marker: { color: C.surface, size: 6, line: { color: C.sel, width: 2 } }, hovertemplate: 'bus moving / traffic %{y:.2f}<extra>moving</extra>' }], lay2, cfg);
+    $('inxHourNote').textContent = `${ok.length ? 'hours with 10+ bus traversals' : 'no bus comparison for these filters'} · ${ixDayText(s)} · ${s.route === 'all' ? 'all routes' : 'route ' + s.route}${dir ? ' · ' + dir : ''}`;
+  }
+  // ---- per-run ratio histogram
+  function filteredIxRuns(s) { const dir = corrDir(s), dt = ixDay(s), [h0, h1] = ixHourShade(s);
+    return IX_RUNS.filter(x => (s.route === 'all' || x[IXRC.route] === +s.route) && (!dir || x[IXRC.dir] === dir) && (dt === 'all' || (DOW_IDX[dt] != null ? x[IXRC.dow] === DOW_IDX[dt] : x[IXRC.daytype] === dt)) && x[IXRC.hour] >= h0 && x[IXRC.hour] < h1); }
+  function drawInxRuns(s) {
+    const runs = filteredIxRuns(s); ixRunsNow = runs;
+    const lay = deep(base); lay.barmode = 'overlay'; lay.xaxis.title = { text: 'Bus time / general-traffic time over the same segments (per run)', font: { size: 10 } }; lay.yaxis.title = { text: 'Runs', font: { size: 10 } }; lay.hovermode = 'closest'; lay.margin.t = 26; lay.legend.y = 1.24;
+    lay.shapes = [{ type: 'line', xref: 'x', yref: 'paper', x0: 1, x1: 1, y0: 0, y1: 1, line: { color: C.text2, width: 1, dash: 'dash' } }];
+    const traces = [];
+    [['Northbound', C.s1], ['Southbound', C.s2]].forEach(([d, col]) => { const rr = runs.filter(x => x[IXRC.dir] === d); if (!rr.length) return;
+      traces.push({ type: 'histogram', x: rr.map(x => x[IXRC.ratio]), name: `${d} incl. stops`, marker: { color: col }, opacity: 0.6, xbins: { size: 0.05 }, hovertemplate: 'ratio %{x}: %{y} runs<extra>' + d + '</extra>' });
+      traces.push({ type: 'histogram', x: rr.map(x => x[IXRC.ratio_mov]), name: `${d} moving only`, marker: { color: 'rgba(0,0,0,0)', line: { color: col, width: 1.5 } }, xbins: { size: 0.05 }, hovertemplate: 'moving ratio %{x}: %{y} runs<extra>' + d + '</extra>' }); });
+    Plotly.react($('cInxRuns'), traces, lay, cfg);
+    $('inxRunsNote').textContent = runs.length ? `${runs.length.toLocaleString()} runs · median ratio ${fmt.f2(median(runs.map(x => x[IXRC.ratio])))} (moving only ${fmt.f2(median(runs.map(x => x[IXRC.ratio_mov])))}) · ${ixDayText(s)}, ${ixBinText(s)}` : 'no compared runs for these filters';
+  }
+  // ---- segment-hour scatter: INRIX median vs bus median
+  let ixScatterClick = [];
+  function drawInxScatter(s) {
+    const rt = s.route === 'all' ? 0 : +s.route, dt = ixDay(s), dir = corrDir(s), pts = [];
+    IX_SEGS.forEach(seg => { if (dir && seg.dir !== dir) return; for (let h = 0; h < 24; h++) { const r = busGet(seg.id, rt, dt, 'h' + pad(h)); if (r && r.inrix_med_s != null && r.n >= 5) pts.push({ seg, h, r }); } });
+    ixScatterClick = pts;
+    const mx = Math.max(10, ...pts.map(p => Math.max(p.r.inrix_med_s, p.r.bus_med_s)));
+    const mk = (k, name, col, hollow) => ({ type: 'scattergl', mode: 'markers', x: pts.map(p => p.r.inrix_med_s), y: pts.map(p => p.r[k]), name, marker: hollow ? { color: 'rgba(0,0,0,0)', size: pts.map(p => p.seg.id === ixSel ? 11 : 6), line: { color: col, width: 1.2 } } : { color: pts.map(p => p.seg.id === ixSel ? C.sel : col), size: pts.map(p => p.seg.id === ixSel ? 11 : 6), opacity: 0.7 },
+      text: pts.map(p => `${p.seg.label} (${p.seg.id}) ${p.seg.dir[0]}B · ${pad(p.h)}:00 · n=${p.r.n}`), hovertemplate: '%{text}<br>INRIX %{x:.0f} s · ' + name + ' %{y:.0f} s<br><i>click to zoom the map</i><extra></extra>' });
+    const lay = deep(base); lay.hovermode = 'closest'; lay.margin.t = 26; lay.legend.y = 1.24;
+    lay.xaxis = { title: { text: 'INRIX median travel time (s), same 15-min slots · log scale', font: { size: 10 } }, type: 'log', gridcolor: C.grid, zeroline: false };
+    lay.yaxis = { title: { text: 'Bus median travel time (s) · log scale', font: { size: 10 } }, type: 'log', gridcolor: C.grid, zeroline: false };
+    lay.shapes = [{ type: 'line', x0: 1, y0: 1, x1: mx, y1: mx, line: { color: C.text2, width: 1, dash: 'dash' } }];
+    Plotly.react($('cInxScatter'), [mk('bus_med_s', 'bus incl. stops', C.s2), mk('bus_mov_med_s', 'bus moving only', C.s2, true)], lay, cfg);
+    const el = $('cInxScatter'); if (!el._zoomBound && typeof el.on === 'function') { el._zoomBound = true; el.on('plotly_click', ev => { const pt = ev.points && ev.points[0]; const p = pt && ixScatterClick[pt.pointNumber]; if (p) zoomToIxSeg(p.seg.id); }); }
+    $('inxScatterNote').textContent = `${pts.length} segment-hours (5+ traversals) · ${ixDayText(s)} · ${s.route === 'all' ? 'all routes' : 'route ' + s.route} · dashed = 1:1 · larger = selected segment`;
+  }
+  const IXCOLS = [['label', 'Segment', 'l'], ['id', 'TMC', 'l'], ['dir', 'Dir', 'l'], ['pos', 'Mile', 'f1'], ['mi', 'mi', 'f2'], ['n', 'Readings'], ['ff', 'Free-flow s'], ['p50', 'Median s'], ['p95', 'p95 s'], ['tti', 'TTI', 'f2'], ['pti', 'PTI', 'f2'], ['spd', 'mph', 'f1'],
+    ['bus_n', 'Bus n'], ['bus_s', 'Bus s'], ['bus_mov_s', 'Bus moving s'], ['bus_mph', 'Bus mph', 'f1'], ['bus_mov_mph', 'Bus moving mph', 'f1'], ['ratio', 'Bus/traffic', 'f2'], ['ratio_mov', 'Moving/traffic', 'f2'], ['stopped', 'Stopped %', 'pct']];
+  const IXC = Object.fromEntries(IXCOLS.map((c, i) => [c[0], i]));
+  const ixSort = { key: 'pos', dir: 1 };
+  function drawInxKpis(s, rows) {
+    const withA = rows.filter(r => r.agg), withB = rows.filter(r => r.bus && r.bus.inrix_med_s != null);
+    const miA = withA.reduce((a, r) => a + r.seg.mi, 0), sA = withA.reduce((a, r) => a + r.agg.p50, 0), s95 = withA.reduce((a, r) => a + r.agg.p95, 0), ffA = withA.reduce((a, r) => a + r.d.ff, 0);
+    const miB = withB.reduce((a, r) => a + r.seg.mi, 0), bus = withB.reduce((a, r) => a + r.bus.bus_med_s, 0), mov = withB.reduce((a, r) => a + r.bus.bus_mov_med_s, 0), inx = withB.reduce((a, r) => a + r.bus.inrix_med_s, 0);
+    $('kpis5').innerHTML = kpiHtml([['INRIX segments', fmt.n(rows.length)], ['Segment miles', miA.toFixed(1) + ' mi'], ['Traffic speed (window)', sA ? fmt.f1(miA / (sA / 3600)) + ' mph' : '–'], ['Traffic time (sum of medians)', sA ? fmt.min(sA / 60) : '–'],
+      ['TTI (sum p50 / sum free-flow)', ffA ? fmt.f2(sA / ffA) : '–'], ['PTI (sum p95 / sum free-flow)', ffA ? fmt.f2(s95 / ffA) : '–'],
+      ...(IX_HAS_BUS ? [['Segments with bus runs', fmt.n(withB.length) + ' (' + miB.toFixed(1) + ' mi)'], ['Bus speed incl. stops', bus ? fmt.f1(miB / (bus / 3600)) + ' mph' : '–'], ['Bus moving speed', mov ? fmt.f1(miB / (mov / 3600)) + ' mph' : '–'], ['Traffic speed, same slots', inx ? fmt.f1(miB / (inx / 3600)) + ' mph' : '–'],
+        ['Bus / traffic time', inx ? fmt.f2(bus / inx) : '–'], ['Bus moving / traffic', inx ? fmt.f2(mov / inx) : '–'], ['Compared runs', fmt.n(filteredIxRuns(s).length)]] : [])]);
+  }
+  function drawInrix(s) {
+    const rows = ixRows(s); ixRowsNow = rows;
+    const derived = IX_SEGS.some(x => x.order < 0);
+    $('inxNote').textContent = `INRIX travel times for ${IX_SEGS.length} US-9 TMC segments (${IXM.date_min} to ${IXM.date_max}; showing ${winText().toLowerCase()}) by 15-minute slot, and bus travel times over the same segments from the AVL run match (bus dates only; each traversal is paired with the INRIX reading of its own 15-minute slot). ` +
+      `Direction filter maps Inbound → Northbound, Outbound → Southbound.${derived ? ' The export describes southbound TMCs only; northbound geometry is derived from the lengths implied by the readings, chained along the northbound carriageway.' : ''} Map colours: ${ixBinText(s)}, ${ixDayText(s)}${s.ixtime !== 'bin' && (s.hours || s.period !== 'all') ? ' (n-weighted means of the 15-min values)' : ''}.`;
+    drawInxKpis(s, rows); drawInxMap(s, rows); drawInxDist(s); drawInxHeat(s); drawInxCorr(s, rows);
+    if (IX_HAS_BUS) { drawInxHour(s); drawInxRuns(s); drawInxScatter(s); } else ['cInxHour', 'cInxRatioHour', 'cInxRuns', 'cInxScatter'].forEach(id => { $(id).closest('.panel').style.display = 'none'; });
+    ixTableRows = rows.map(r => { const a = r.agg, b = r.bus; return [r.seg.label, r.seg.id, r.seg.dir, r.seg.pos, r.seg.mi, a ? a.n : null, r.d ? r.d.ff : null, a ? Math.round(a.p50) : null, a ? Math.round(a.p95) : null, a ? a.tti : null, a ? a.pti : null, a ? a.spd : null,
+      b ? b.n : null, b ? Math.round(b.bus_med_s) : null, b ? Math.round(b.bus_mov_med_s) : null, b ? b.bus_mph : null, b ? b.bus_mov_mph : null, b ? b.ratio_med : null, b ? b.ratio_mov_med : null, b ? b.stopped_share : null]; });
+    makeTable('tInxSegs', 'inxTableNote', IXCOLS, IXC, ixTableRows, ixSort, 400, `segments · ${ixBinText(s)}, ${ixDayText(s)}`);
+  }
+  // ---- INRIX controls: time mode, slider / play, colour scheme mirror, downloads
+  function ixTimeMode() { const bin = $('fInxTime').value === 'bin'; $('fInxBin').disabled = !bin; $('inxPlay').disabled = !bin; $('inxBinLabel').textContent = binLabel(+$('fInxBin').value); $('inxTimeNote').textContent = bin ? 'slider slot colours the map and is boxed in the charts' : `using ${periodText(state())} from the filters`; }
+  $('fInxBin').addEventListener('input', () => { $('inxBinLabel').textContent = binLabel(+$('fInxBin').value); if (!IX_OK) return; const s = state(); ixRowsNow = ixRows(s); drawInxKpis(s, ixRowsNow); drawInxMap(s, ixRowsNow); drawInxDist(s); });
+  $('fInxBin').addEventListener('change', () => { if (IX_OK && !ixPlayTimer) { drawInrix(state()); } writeHash(); });
+  let ixPlayTimer = null;
+  $('inxPlay').addEventListener('click', () => {
+    if (ixPlayTimer) { clearInterval(ixPlayTimer); ixPlayTimer = null; $('inxPlay').textContent = '▶ Play'; if (IX_OK) drawInrix(state()); writeHash(); return; }
+    $('inxPlay').textContent = '❚❚ Pause'; ixPlayTimer = setInterval(() => { const r = $('fInxBin'); r.value = (+r.value + 1) % 96; r.dispatchEvent(new Event('input')); }, 300);
+  });
+  $('fScheme2').addEventListener('change', () => { $('fScheme').value = $('fScheme2').value; redrawScales(); });
+  $('lRevScale2').addEventListener('change', () => { $('lRevScale').checked = $('lRevScale2').checked; redrawScales(); });
+  function syncScheme2() { $('fScheme2').value = $('fScheme').value; $('lRevScale2').checked = $('lRevScale').checked; }
+  $('dlInxSegs').onclick = () => { if (!ixTableRows.length) return alert('No INRIX segments.'); download(`inrix_segments_${tag(state())}.csv`, csv(IXCOLS.map(c => c[0]), ixTableRows)); };
+  $('dlInxBus').onclick = () => { const s = state(); if (!IX_HAS_BUS) return alert('No bus comparison built (run inrix_bus_compare.py).'); const rt = s.route === 'all' ? 0 : +s.route, dt = ixDay(s);
+    download(`inrix_bus_compare_r${s.route}_${dt}.csv`, csv(IX.bus_cols, [...IX_BUS.values()].filter(o => o.route === rt && o.daytype === dt).map(o => IX.bus_cols.map(c => o[c])))); };
+  $('dlInxRuns').onclick = () => { if (!ixRunsNow.length) return alert('No compared runs for these filters.'); download(`inrix_bus_runs_${tag(state())}.csv`, csv(IX.run_cols, ixRunsNow)); };
+  $('dlInxDist').onclick = () => { if (!ixDistRows) return alert('Select a segment on the map first.'); download(`inrix_distribution_${ixSel}.csv`, csv(['tmc', 'direction', 'label', 'window', 'daytype', 'slot', 'n', 'p5_s', 'p25_s', 'p50_s', 'p75_s', 'p95_s', 'mean_s', 'speed_mph'], ixDistRows)); };
+
   // ================= per-chart CSV export (whatever is currently plotted) =================
   const CD_NAMES = { cOtp: ['n'], cDaily: ['n'], cTT: [], cBA: ['trips', 'boardings', 'alightings'], cSotp: ['n_tp', 'median_dev_min', 'route'], cStopPie: [],
     cSelRoute: ['n', 'mean_min', 'p90_min'], cSelHour: ['n'], cCorrTT: ['n'], cProf: [], cSlow: ['n', 'miles', 'median_s', 'mph'], cCorrHist: [],
-    cHeatNB: ['n', 'median_s', 'mph', 'min_per_mi', 'p90_s'], cHeatSB: ['n', 'median_s', 'mph', 'min_per_mi', 'p90_s'], cRunNB: ['elapsed_min'], cRunSB: ['elapsed_min'] };
+    cHeatNB: ['n', 'median_s', 'mph', 'min_per_mi', 'p90_s'], cHeatSB: ['n', 'median_s', 'mph', 'min_per_mi', 'p90_s'], cRunNB: ['elapsed_min'], cRunSB: ['elapsed_min'],
+    cInxDist: ['n', 'p5', 'p95', 'mean', 'speed', 'slot'], cInxHeatNB: ['inrix_n', 'inrix_median', 'inrix_mph', 'tti', 'bus_n', 'bus_median', 'bus_ratio'], cInxHeatSB: ['inrix_n', 'inrix_median', 'inrix_mph', 'tti', 'bus_n', 'bus_median', 'bus_ratio'],
+    cInxCorrNB: [], cInxCorrSB: [], cInxHour: ['n', 'segment_mi'], cInxRatioHour: [], cInxRuns: [], cInxScatter: [] };
   function exportChart(id) {
     const gd = $(id); if (!gd || !gd.data || !gd.data.length) return alert('Nothing plotted.');
     const axT = a => (gd.layout && gd.layout[a] && gd.layout[a].title && gd.layout[a].title.text) ? gd.layout[a].title.text.replace(/\s*\(.*$/, '').trim() : a;
@@ -1199,7 +1634,7 @@ const DATA = /*__DATA__*/null;
     if (!rows.length) return alert('Nothing plotted.');
     download(`njt_${id.replace(/^c/, '').toLowerCase()}_${tag(state())}.csv`, csv(cols, rows));
   }
-  const TABLE_DL = { tStops: 'dlStops', tSegs: 'dlSegs', tSel: 'dlSelSummary', tRuns: 'dlRuns' };
+  const TABLE_DL = { tStops: 'dlStops', tSegs: 'dlSegs', tSel: 'dlSelSummary', tRuns: 'dlRuns', tInxSegs: 'dlInxSegs' };
   function addDownloadButtons() {
     document.querySelectorAll('.chart, table, #cStopPie').forEach(el => {
       if (!el.id) return;
@@ -1213,7 +1648,7 @@ const DATA = /*__DATA__*/null;
       h.appendChild(b);
     });
   }
-  $('cHeatNB').dataset.dl = 'NB'; $('cHeatSB').dataset.dl = 'SB';
+  $('cHeatNB').dataset.dl = 'NB'; $('cHeatSB').dataset.dl = 'SB'; $('cInxHeatNB').dataset.dl = 'NB'; $('cInxHeatSB').dataset.dl = 'SB'; $('cInxCorrNB').dataset.dl = 'NB'; $('cInxCorrSB').dataset.dl = 'SB';
   addDownloadButtons();
 
   // ================= downloads =================
@@ -1249,19 +1684,23 @@ const DATA = /*__DATA__*/null;
 
   // ================= URL hash <-> state =================
   const HASH = { route: fRoute, dir: fDir, day: fDay, period: fPeriod, hfrom: $('fHourFrom'), hto: $('fHourTo'), color: fColor, base: $('fBase'), segcolor: $('fSegColor'), scheme: $('fScheme'), minmi: $('fMinMi'), selmode: $('fSelMode'),
-                 rundate: $('fRunDate'), runmax: $('fRunMax'), runcolor: $('fRunColor'), runlabels: $('fRunLabels') };
-  const CHK = { us9: $('fUs9'), stops: $('lStops'), lines: $('lLines'), pings: $('lPings'), pingspeed: $('lPingSpeed'), cstops: $('lCorrStops'), cpings: $('lCorrPings'), rev: $('lRevScale'), runmedian: $('lRunMedian'), runmap: $('lRunMapPts') };
+                 rundate: $('fRunDate'), runmax: $('fRunMax'), runcolor: $('fRunColor'), runlabels: $('fRunLabels'),
+                 win: $('fInxWin'), dow: $('fInxDow'), ixmetric: $('fInxMetric'), ixtime: $('fInxTime') };
+  const CHK = { us9: $('fUs9'), stops: $('lStops'), lines: $('lLines'), pings: $('lPings'), pingspeed: $('lPingSpeed'), cstops: $('lCorrStops'), cpings: $('lCorrPings'), rev: $('lRevScale'), runmedian: $('lRunMedian'), runmap: $('lRunMapPts'),
+                ixstops: $('lInxStops'), ixpings: $('lInxPings'), ixroad: $('lInxRoad') };
   function readHash() {
     const p = new URLSearchParams(location.hash.replace(/^#/, ''));
     for (const [k, el] of Object.entries(HASH)) { const v = p.get(k); if (v != null && [...el.options].some(o => o.value === v)) el.value = v; }
     for (const [k, el] of Object.entries(CHK)) { const v = p.get(k); if (v != null) el.checked = v === '1'; }
-    const t = p.get('tab'); if (t === 'corr' || t === 'perf' || t === 'runs') activeTab = t;
+    const t = p.get('tab'); if (t === 'corr' || t === 'perf' || t === 'runs' || t === 'inrix') activeTab = t;
+    const ib = p.get('ixbin'); if (ib != null && !isNaN(+ib)) $('fInxBin').value = Math.max(0, Math.min(95, +ib));
+    const is = p.get('ixseg'); if (is && IX_BY_ID.has(is)) ixSel = is;
     drawerOpen = p.get('filters') === '1';
     const sel = p.get('sel'); if (sel) selLinks = new Set(sel.split(',').filter(k => /^\d+-\d+$/.test(k) && CL[+k.split('-')[0]] && CL[+k.split('-')[1]]));
     const sa = p.get('spa'), sb = p.get('spb'); if (sa != null && sb != null && CL[+sa] && CL[+sb]) span = { a: +sa, b: +sb };
     const st = p.get('stop'); if (st && /^\d+\|(Inbound|Outbound)\|\d+$/.test(st)) { const [r, d, id] = st.split('|'); selStop = [+r, d, +id]; }
     const sp = p.get('split'); if (sp != null && !isNaN(+sp) && +sp >= 20 && +sp <= 80) applySplit(+sp);
-    const bk = p.get('brk'); if (bk) bk.split('|').forEach(x => { const [k, v] = x.split(':'); if (SCALES[k] && SCALES[k].kind && v) { const b = v.split(',').map(Number); if (b.length === 4 && b.every(n => !isNaN(n))) BRK[k] = b.sort((a, c) => a - c); } });
+    const bk = p.get('brk'); if (bk) bk.split('|').forEach(x => { const [k, v] = x.split(':'); if (SCALES[k] && SCALES[k].kind && v) { const b = v.split(',').map(Number); if (b.length >= 2 && b.every(n => !isNaN(n))) BRK[k] = b.sort((a, c) => a - c); } });
   }
   function writeHash() {
     const p = new URLSearchParams(); p.set('tab', activeTab); p.set('filters', drawerOpen ? '1' : '0');
@@ -1270,6 +1709,7 @@ const DATA = /*__DATA__*/null;
     if (selLinks.size) p.set('sel', [...selLinks].join(','));
     if (span.a != null && span.b != null) { p.set('spa', span.a); p.set('spb', span.b); }
     if (selStop) p.set('stop', selStop.join('|'));
+    p.set('ixbin', $('fInxBin').value); if (ixSel) p.set('ixseg', ixSel);
     if (splitPct != null) p.set('split', splitPct);
     if (Object.keys(BRK).length) p.set('brk', Object.entries(BRK).map(([k, b]) => k + ':' + b.join(',')).join('|'));
     history.replaceState(null, '', '#' + p.toString());
@@ -1288,10 +1728,12 @@ const DATA = /*__DATA__*/null;
       drawSelection(s); drawHeat(s);
     } else { $('corrNote').textContent = 'Corridor tables not built. Run scripts/python/njt_corridor.py, then rebuild the dashboard.'; }
     if (RUNS.length) drawRuns(s); else $('runsNote').textContent = 'Run profiles not built. Run scripts/python/njt_run_profiles.py, then rebuild the dashboard.';
+    syncScheme2(); ixTimeMode();
+    if (IX_OK) drawInrix(s); else $('inxNote').textContent = 'INRIX data not built. Run scripts/python/inrix_prep.py (and inrix_bus_compare.py for the bus comparison), then rebuild the dashboard.';
     writeHash();
   }
   // ---- editable class limits in the map legend (corridor metrics); shared by map segments, snapped pings and the heat map
-  function redrawScales() { const s = state(); if (activeTab === 'corr' && CR.locs) { drawCorrMap(s, filteredSegs(s)); drawHeat(s); writeHash(); } else refresh(); }
+  function redrawScales() { const s = state(); syncScheme2(); if (activeTab === 'corr' && CR.locs) { drawCorrMap(s, filteredSegs(s)); drawHeat(s); writeHash(); } else if (activeTab === 'inrix' && IX_OK) { drawInrix(s); writeHash(); } else refresh(); }
   $('mapLegend').addEventListener('change', e => {
     const el = e.target; if (!el.classList || !el.classList.contains('brk')) return;
     const key = el.dataset.key, i = +el.dataset.i, v = parseFloat(el.value);
@@ -1301,9 +1743,11 @@ const DATA = /*__DATA__*/null;
   $('mapLegend').addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.classList && e.target.classList.contains('brk')) e.target.blur(); });
   $('mapLegend').addEventListener('click', e => { const a = e.target.closest && e.target.closest('.brkreset'); if (!a) return; e.preventDefault(); delete BRK[a.dataset.key]; redrawScales(); });
   const RUN_CTRLS = new Set([$('fRunDate'), $('fRunMax'), $('fRunColor'), $('fRunLabels'), $('lRunMedian'), $('lRunMapPts')]);
+  const IX_CTRLS = new Set([$('fInxWin'), $('fInxDow'), $('fInxMetric'), $('fInxTime'), $('lInxStops'), $('lInxPings'), $('lInxRoad')]);
   [...Object.values(HASH), ...Object.values(CHK)].forEach(el => el.addEventListener('change', () => {
     if (el === $('fBase')) { Object.values(MAPS).forEach(m => m.setBase(el.value)); writeHash(); return; }
     if (el === $('fSelMode') || RUN_CTRLS.has(el)) { writeHash(); return; }  // handled by their own listeners
+    if (IX_CTRLS.has(el)) { ixTimeMode(); if (IX_OK) drawInrix(state()); writeHash(); return; }   // INRIX-only controls redraw just that tab
     if (el === $('fSegColor')) { syncMetric(el); return; }
     refresh(); }));
   readHash();
@@ -1312,6 +1756,8 @@ const DATA = /*__DATA__*/null;
   $('layout').classList.toggle('open', drawerOpen); $('btnFilters').classList.toggle('on', drawerOpen);
   setTab(activeTab);
   refresh();
+  if (ixSel && IX_OK) setTimeout(() => { const seg = IX_BY_ID.get(ixSel); if (seg) ixShowPopup(seg.pts[Math.floor(seg.pts.length / 2)]); }, 150);   // segment from the URL: open its popup too
+  window.__njt = { maps: MAPS, state, zoomToIxSeg };   // handle for automated checks
 })();
 </script>
 </body>
