@@ -6,7 +6,7 @@ In the dashboard, select segments (or a stop-to-stop span), then click
 
     python scripts/python/njt_export_selection.py path/to/selection.json [--name my_selection]
 
-Outputs (outputs/reports/njt_mar2025/selections/<name>_*.csv):
+Outputs (outputs/reports/<dataset>/selections/<name>_*.csv):
     segment_times     one row per trip per selected link (date, route, bus, departure, seconds, miles, mph)
     summary_by_route  per route x link: n, mean, median, p25, p75, p90, min, max
     trip_totals       per trip that traverses the whole selection: total seconds, miles, mph
@@ -23,10 +23,9 @@ import numpy as np
 import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from njt_common import PROC  # noqa: E402
-from paths import OUTPUTS_REPORTS  # noqa: E402
+from njt_common import DATASET, PROC, REP  # noqa: E402
 
-OUT = OUTPUTS_REPORTS / "njt_mar2025" / "selections"
+OUT = REP / "selections"
 
 
 def log(*a):
@@ -40,6 +39,9 @@ def main():
     ap.add_argument("--tolerance-mi", type=float, default=0.03)
     args = ap.parse_args()
     sel = json.loads(Path(args.selection).read_text(encoding="utf-8"))
+    if sel.get("dataset") and sel["dataset"] != DATASET:
+        raise SystemExit(f"selection.json was made on the {sel['dataset']} dashboard but NJT_DATASET={DATASET}; "
+                         f"re-run with NJT_DATASET={sel['dataset']} so the loc ids match")
     name = args.name or Path(args.selection).stem
     OUT.mkdir(parents=True, exist_ok=True)
 

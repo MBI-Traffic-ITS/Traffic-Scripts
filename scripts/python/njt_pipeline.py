@@ -1,0 +1,61 @@
+"""Run the whole NJ Transit pipeline for one dataset, in order.
+
+    python scripts/python/njt_pipeline.py --dataset sep2026
+    python scripts/python/njt_pipeline.py --dataset mar2025 --from performance
+
+Steps (each is a script in this folder, run as a subprocess with
+NJT_DATASET set so njt_common picks the right folders):
+
+    ingest -> explore_apc -> explore_avl -> performance -> corridor
+           -> corridor_pings -> run_profiles -> build_dashboard
+
+`njt_us9_road.py` (OSM roadway geometry) is shared by all datasets and is
+only run with --road; `data/external/us9_road.geojson` is in git already.
+"""
+
+import argparse
+import os
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+# njt_common resolves NJT_DATASET on import, so put --dataset into the environment first
+if "--dataset" in sys.argv[:-1]:
+    os.environ["NJT_DATASET"] = sys.argv[sys.argv.index("--dataset") + 1].lower()
+elif "NJT_DATASET" in os.environ:
+    os.environ["NJT_DATASET"] = os.environ["NJT_DATASET"].lower()
+from njt_common import DATASET, DATASETS  # noqa: E402
+
+STEPS = ["ingest", "explore_apc", "explore_avl", "performance", "corridor",
+         "corridor_pings", "run_profiles", "build_dashboard"]
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--dataset", default=DATASET, type=str.lower, choices=sorted(DATASETS))
+    ap.add_argument("--from", dest="start", default="ingest", choices=STEPS, help="first step to run")
+    ap.add_argument("--to", dest="stop", default="build_dashboard", choices=STEPS, help="last step to run")
+    ap.add_argument("--road", action="store_true", help="rebuild us9_road.geojson from OSM first")
+    args = ap.parse_args()
+
+    env = dict(os.environ, NJT_DATASET=args.dataset, PYTHONUNBUFFERED="1")
+    steps = STEPS[STEPS.index(args.start):STEPS.index(args.stop) + 1]
+    if args.road:
+        steps = ["us9_road"] + steps
+    t_all = time.time()
+    for step in steps:
+        script = HERE / f"njt_{step}.py"
+        print(f"\n===== {step}  ({script.name}, dataset {args.dataset}) =====", flush=True)
+        t = time.time()
+        rc = subprocess.call([sys.executable, str(script)], env=env)
+        if rc != 0:
+            raise SystemExit(f"{step} failed with exit code {rc}")
+        print(f"----- {step} done in {time.time() - t:.0f}s", flush=True)
+    print(f"\npipeline complete in {time.time() - t_all:.0f}s", flush=True)
+
+
+if __name__ == "__main__":
+    main()

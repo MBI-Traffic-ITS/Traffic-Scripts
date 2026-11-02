@@ -1,10 +1,10 @@
-"""Explore NJ Transit APC (boarding / alighting) data, March-April 2025.
+"""Explore NJ Transit APC (boarding / alighting) data for the selected dataset.
 
-Reads  data/processed/njt_mar2025/apc.parquet   (from njt_ingest.py)
-Writes outputs/reports/njt_mar2025/apc_*.csv     summary tables
-       outputs/figures/njt_mar2025/apc_*.png     charts
-       data/processed/njt_mar2025/apc_trips.parquet     one row per trip
-       data/processed/njt_mar2025/apc_segments.parquet  one row per stop-to-stop segment
+Reads  data/processed/<dataset>/apc.parquet   (from njt_ingest.py)
+Writes outputs/reports/<dataset>/apc_*.csv     summary tables
+       outputs/figures/<dataset>/apc_*.png     charts
+       data/processed/<dataset>/apc_trips.parquet     one row per trip
+       data/processed/<dataset>/apc_segments.parquet  one row per stop-to-stop segment
 """
 
 import sys
@@ -17,14 +17,9 @@ import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import viz_style as vs  # noqa: E402
-from njt_common import PROC, build_trips, load_apc  # noqa: E402
-from paths import OUTPUTS_FIGURES, OUTPUTS_REPORTS  # noqa: E402
+from njt_common import FIG, PROC, REP, build_trips, load_apc  # noqa: E402
 
 vs.apply()
-FIG = OUTPUTS_FIGURES / "njt_mar2025"
-REP = OUTPUTS_REPORTS / "njt_mar2025"
-FIG.mkdir(parents=True, exist_ok=True)
-REP.mkdir(parents=True, exist_ok=True)
 
 
 def log(*a):

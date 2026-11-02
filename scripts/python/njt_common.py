@@ -1,10 +1,22 @@
 """Shared loading, preparation and metric functions for the NJ Transit
-spring-2025 APC / AVL tables.
+APC / AVL tables.
 
 Every NJT script imports from here so definitions (on-time window, periods,
-midnight unwrapping, load calculation) live in one place.
+midnight unwrapping, load calculation) and the dataset folders live in one
+place.
+
+Dataset selection
+-----------------
+Set the environment variable ``NJT_DATASET`` to one of the keys in
+``DATASETS`` (default: the newest, ``sep2026``). Every script then reads the
+raw files of that dataset and writes to its own processed / figures / reports
+folders, so the two periods never overwrite each other:
+
+    NJT_DATASET=mar2025 python scripts/python/njt_ingest.py
+    python scripts/python/njt_pipeline.py --dataset sep2026   # all steps
 """
 
+import os
 import sys
 from pathlib import Path
 
@@ -12,9 +24,35 @@ import numpy as np
 import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from paths import DATA_PROCESSED  # noqa: E402
+from paths import DATA_PROCESSED, DATA_RAW, OUTPUTS_FIGURES, OUTPUTS_REPORTS  # noqa: E402
 
-PROC = DATA_PROCESSED / "njt_mar2025"
+DATASETS = {
+    "mar2025": {
+        "label": "Spring 2025 (31 Mar - 31 May 2025)",
+        "raw": DATA_RAW / "NJ Transit Bus Data" / "Mar 2025",
+        "apc": "Boading and Alitghting Data.xlsx",
+        "avl": "AVL_TSP_Study.csv",
+        "folder": "njt_mar2025",
+    },
+    "sep2026": {
+        "label": "September 2026",
+        "raw": DATA_RAW / "NJ Transit Bus Data" / "Sep 2026",
+        "apc": "sept_rc_extraction_20261021172150/rc_extraction_20261021172150.csv",
+        "avl": "rdtp_rt9/rdtp_rt9.csv",
+        "folder": "njt_sep2026",
+    },
+}
+DATASET = os.environ.get("NJT_DATASET", "sep2026").lower()
+if DATASET not in DATASETS:
+    raise SystemExit(f"NJT_DATASET={DATASET!r} is not one of {sorted(DATASETS)}")
+DS = DATASETS[DATASET]
+LABEL = DS["label"]
+RAW_DIR = DS["raw"]
+PROC = DATA_PROCESSED / DS["folder"]
+FIG = OUTPUTS_FIGURES / DS["folder"]
+REP = OUTPUTS_REPORTS / DS["folder"]
+for _p in (PROC, FIG, REP):
+    _p.mkdir(parents=True, exist_ok=True)
 
 # On-time window at timepoints, minutes relative to schedule (+ = late).
 EARLY_MIN = -1.0

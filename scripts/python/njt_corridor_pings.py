@@ -10,13 +10,13 @@ same vehicle. Where the bus is stopped the last known direction carries
 forward; if a run has no movement at all the carriageway (on divided
 sections) and finally the reported heading break the tie.
 
-Reads  data/processed/njt_mar2025/avl_clean.parquet
-       data/processed/njt_mar2025/corr_locs.parquet, corr_seg_agg.parquet
+Reads  data/processed/<dataset>/avl_clean.parquet
+       data/processed/<dataset>/corr_locs.parquet, corr_seg_agg.parquet
        data/external/us9_road.geojson (optional; centreline fallback otherwise)
-Writes data/processed/njt_mar2025/corr_pings.parquet       one row per matched ping
-       data/processed/njt_mar2025/corr_link_pings.parquet  per link x daytype x period
-       data/processed/njt_mar2025/corr_road_bins.parquet   per direction x 0.05 mi bin x period
-       outputs/reports/njt_mar2025/corr_link_pings.csv
+Writes data/processed/<dataset>/corr_pings.parquet       one row per matched ping
+       data/processed/<dataset>/corr_link_pings.parquet  per link x daytype x period
+       data/processed/<dataset>/corr_road_bins.parquet   per direction x 0.05 mi bin x period
+       outputs/reports/<dataset>/corr_link_pings.csv
 """
 
 import sys
@@ -26,11 +26,9 @@ import numpy as np
 import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from njt_common import PERIOD_KEYS, PROC, period_of  # noqa: E402
+from njt_common import PERIOD_KEYS, PROC, REP, period_of  # noqa: E402
 from njt_corridor_geo import BOX, FT_PER_MI, load_road, snap_to_road  # noqa: E402
-from paths import OUTPUTS_REPORTS  # noqa: E402
 
-REP = OUTPUTS_REPORTS / "njt_mar2025"
 MAX_OFFSET_FT = 200        # ping must be this close to the roadway
 RUN_GAP_S = 120            # a longer gap starts a new movement run
 MOVE_MI = 0.01             # ~50 ft: minimum along-road displacement to call a direction

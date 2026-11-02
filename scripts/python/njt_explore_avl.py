@@ -1,10 +1,10 @@
 """Explore NJ Transit AVL (vehicle GPS ping) data for the TSP study area.
 
-Reads  data/processed/njt_mar2025/avl.parquet        (from njt_ingest.py)
-       data/processed/njt_mar2025/apc_trips.parquet  (from njt_explore_apc.py, optional)
-Writes outputs/reports/njt_mar2025/avl_*.csv
-       outputs/figures/njt_mar2025/avl_*.png
-       data/processed/njt_mar2025/avl_clean.parquet   deduplicated pings with derived fields
+Reads  data/processed/<dataset>/avl.parquet        (from njt_ingest.py)
+       data/processed/<dataset>/apc_trips.parquet  (from njt_explore_apc.py, optional)
+Writes outputs/reports/<dataset>/avl_*.csv
+       outputs/figures/<dataset>/avl_*.png
+       data/processed/<dataset>/avl_clean.parquet   deduplicated pings with derived fields
 """
 
 import sys
@@ -17,14 +17,9 @@ import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import viz_style as vs  # noqa: E402
-from paths import DATA_PROCESSED, OUTPUTS_FIGURES, OUTPUTS_REPORTS  # noqa: E402
+from njt_common import FIG, PROC, REP  # noqa: E402
 
 vs.apply()
-PROC = DATA_PROCESSED / "njt_mar2025"
-FIG = OUTPUTS_FIGURES / "njt_mar2025"
-REP = OUTPUTS_REPORTS / "njt_mar2025"
-FIG.mkdir(parents=True, exist_ok=True)
-REP.mkdir(parents=True, exist_ok=True)
 DEV_SENTINEL = 63  # |deviation| >= 63 is a saturated / unknown value
 
 
@@ -82,19 +77,19 @@ log("ping gap sec percentiles:\n", avl.gap_sec.describe(percentiles=[.1, .5, .9,
 avl.to_parquet(PROC / "avl_clean.parquet", index=False)
 
 # ------------------------------------------------------------ summary tables
-daily = avl.groupby("date").agg(pings=("msg_id", "size"), vehicles=("vehicle", "nunique"),
+daily = avl.groupby("date").agg(pings=("ts", "size"), vehicles=("vehicle", "nunique"),
                                  onroute=("onroute", "mean"),
                                  mean_dev_min=("dev_clean", "mean")).reset_index()
 daily["weekend"] = daily.date.dt.dayofweek >= 5
 daily.to_csv(REP / "avl_daily.csv", index=False)
 log("\n=== Daily ===\n", daily.to_string(index=False))
 
-by_veh = avl.groupby("vehicle").agg(pings=("msg_id", "size"), days=("date", "nunique"),
+by_veh = avl.groupby("vehicle").agg(pings=("ts", "size"), days=("date", "nunique"),
                                      first=("ts", "min"), last=("ts", "max"),
                                      onroute=("onroute", "mean")).reset_index()
 by_veh.to_csv(REP / "avl_by_vehicle.csv", index=False)
 
-hourly = (avl.groupby(["weekend", "hour"]).agg(pings=("msg_id", "size"), vehicles=("vehicle", "nunique"))
+hourly = (avl.groupby(["weekend", "hour"]).agg(pings=("ts", "size"), vehicles=("vehicle", "nunique"))
           .reset_index())
 n_days = daily.groupby("weekend").size()
 hourly["pings_per_day"] = hourly.pings / hourly.weekend.map(n_days)

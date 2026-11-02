@@ -1,10 +1,10 @@
 """On-time performance, schedule adherence, stop performance and load
-profiles for the NJ Transit spring-2025 APC data.
+profiles for the NJ Transit APC data of the selected dataset.
 
-Reads  data/processed/njt_mar2025/apc.parquet
-Writes outputs/reports/njt_mar2025/perf_*.csv
-       outputs/figures/njt_mar2025/perf_*.png
-       data/processed/njt_mar2025/perf_{trips,stops,load}.parquet
+Reads  data/processed/<dataset>/apc.parquet
+Writes outputs/reports/<dataset>/perf_*.csv
+       outputs/figures/<dataset>/perf_*.png
+       data/processed/<dataset>/perf_{trips,stops,load}.parquet
 
 Definitions (see njt_common.py):
   on-time  = departure at first timepoint / arrival elsewhere within
@@ -23,16 +23,11 @@ import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import viz_style as vs  # noqa: E402
-from njt_common import (EARLY_MIN, LATE_MIN, PERIOD_KEYS, PERIOD_LABELS, PROC, SEATS,  # noqa: E402
+from njt_common import (EARLY_MIN, FIG, LATE_MIN, PERIOD_KEYS, PERIOD_LABELS, PROC, REP, SEATS,  # noqa: E402
                         attach_timepoints, build_trips, load_apc, load_profiles, otp_summary,
                         stop_performance)
-from paths import OUTPUTS_FIGURES, OUTPUTS_REPORTS  # noqa: E402
 
 vs.apply()
-FIG = OUTPUTS_FIGURES / "njt_mar2025"
-REP = OUTPUTS_REPORTS / "njt_mar2025"
-FIG.mkdir(parents=True, exist_ok=True)
-REP.mkdir(parents=True, exist_ok=True)
 C_ONTIME, C_LATE, C_EARLY = vs.BLUE, vs.ORANGE, vs.AQUA
 
 

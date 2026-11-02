@@ -20,11 +20,22 @@ Python scripts for traffic data manipulation. Code is committed; data is not.
 - Use pandas for tabular work; prefer parquet over CSV for intermediate files.
 
 ## Current dataset
-- NJ Transit APC + AVL, 31 Mar - 31 May 2025. Notes in `docs/njt_mar2025_data_notes.md`.
-- Pipeline: `njt_ingest.py` -> `njt_explore_apc.py` -> `njt_explore_avl.py`.
+- NJ Transit APC + AVL. Two extracts, selected with the `NJT_DATASET` env var
+  (registry in `njt_common.DATASETS`): `sep2026` (1-30 Sep 2026, the default,
+  notes in `docs/njt_sep2026_data_notes.md`) and `mar2025` (31 Mar - 31 May
+  2025, notes in `docs/njt_mar2025_data_notes.md`). Each writes to its own
+  `data/processed/njt_<key>`, `outputs/{figures,reports}/njt_<key>` folders;
+  scripts import `PROC`, `FIG`, `REP` from `njt_common`, never build them.
+- Pipeline: `njt_ingest.py` -> `njt_explore_apc.py` -> `njt_explore_avl.py`
+  (or all steps: `python scripts/python/njt_pipeline.py --dataset sep2026`).
+- The Sep 2026 AVL extract has no message id / type columns; `njt_ingest.py`
+  fills them so downstream schema is identical. APC comes as CSV there and
+  Excel for Mar 2025; the ingest handles both.
 - Charts use `scripts/python/viz_style.py` (fixed palette, recessive axes). Keep to it.
 - Performance metrics: `njt_performance.py`; dashboard: `njt_build_dashboard.py`
-  fills `html/njt_dashboard_template.html` (keep the `/*__DATA__*/null` placeholder).
+  fills `html/njt_dashboard_template.html` (keep the `/*__DATA__*/null` placeholder)
+  and writes the finished page to `html/njt_dashboard_<dataset>.html` (~20 MB,
+  data embedded, git-ignored; only the template is versioned).
 - Shared definitions (OTP window, periods, `load_apc`, `build_trips`, metric
   functions) are in `njt_common.py`. Add new NJT metrics there, not in scripts.
 - US-9 corridor analysis: `njt_corridor.py` (centreline hardcoded there; run

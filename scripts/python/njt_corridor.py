@@ -10,10 +10,10 @@ Builds, from the APC stop events:
   * timepoint profiles   - cumulative scheduled vs observed time along the
                            corridor timepoint chain per route / direction
 
-Reads  data/processed/njt_mar2025/apc.parquet
-Writes data/processed/njt_mar2025/corr_{locs,segments,seg_agg,trips,profile}.parquet
-       outputs/reports/njt_mar2025/corr_*.csv
-       outputs/figures/njt_mar2025/corr_*.png
+Reads  data/processed/<dataset>/apc.parquet
+Writes data/processed/<dataset>/corr_{locs,segments,seg_agg,trips,profile}.parquet
+       outputs/reports/<dataset>/corr_*.csv
+       outputs/figures/<dataset>/corr_*.png
 """
 
 import sys
@@ -26,15 +26,10 @@ from matplotlib.collections import LineCollection
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import viz_style as vs  # noqa: E402
-from njt_common import PERIOD_KEYS, PERIOD_LABELS, PROC, load_apc, period_of  # noqa: E402
+from njt_common import FIG, PERIOD_KEYS, PERIOD_LABELS, PROC, REP, load_apc, period_of  # noqa: E402
 from njt_corridor_geo import haversine_mi, load_road, project_onto_centerline  # noqa: E402
-from paths import OUTPUTS_FIGURES, OUTPUTS_REPORTS  # noqa: E402
 
 vs.apply()
-FIG = OUTPUTS_FIGURES / "njt_mar2025"
-REP = OUTPUTS_REPORTS / "njt_mar2025"
-FIG.mkdir(parents=True, exist_ok=True)
-REP.mkdir(parents=True, exist_ok=True)
 
 MAX_OFFSET_MI = 1.5      # stops farther from the centreline are not "corridor"
 ON_ROAD_FT = 300         # stops within this distance of the roadway count as "on US-9"

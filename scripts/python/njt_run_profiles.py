@@ -1,12 +1,12 @@
 """Per-run speed profiles along US-9: join each corridor trip (APC) to the AVL
 pings of its bus during the trip, so every run becomes a speed-vs-mile trace.
 
-Reads  data/processed/njt_mar2025/corr_trips.parquet   (njt_corridor.py)
-       data/processed/njt_mar2025/corr_pings.parquet   (njt_corridor_pings.py)
-Writes data/processed/njt_mar2025/corr_runs.parquet       one row per matched run
-       data/processed/njt_mar2025/corr_run_pings.parquet  one row per ping in a run
-       outputs/reports/njt_mar2025/corr_runs.csv
-       outputs/figures/njt_mar2025/corr_run_profiles_139.png
+Reads  data/processed/<dataset>/corr_trips.parquet   (njt_corridor.py)
+       data/processed/<dataset>/corr_pings.parquet   (njt_corridor_pings.py)
+Writes data/processed/<dataset>/corr_runs.parquet       one row per matched run
+       data/processed/<dataset>/corr_run_pings.parquet  one row per ping in a run
+       outputs/reports/<dataset>/corr_runs.csv
+       outputs/figures/<dataset>/corr_run_profiles_139.png
 
 A run is matched when the ping vehicle id equals the APC bus id and the ping
 time falls between the trip's first corridor departure and last corridor
@@ -22,12 +22,9 @@ import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import viz_style as vs  # noqa: E402
-from njt_common import PROC  # noqa: E402
-from paths import OUTPUTS_FIGURES, OUTPUTS_REPORTS  # noqa: E402
+from njt_common import FIG, PROC, REP  # noqa: E402
 
 vs.apply()
-FIG = OUTPUTS_FIGURES / "njt_mar2025"
-REP = OUTPUTS_REPORTS / "njt_mar2025"
 MARGIN_S = 90
 MIN_PINGS = 10
 
