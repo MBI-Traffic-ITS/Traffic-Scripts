@@ -408,8 +408,8 @@ const DATA = /*__DATA__*/null;
   const SEQ5 = ['#cde2fb', '#86b6ef', '#3987e5', '#1c5cab', '#0d366b'];
   const DEV5 = ['#2a78d6', '#a6a5a0', '#fdae61', '#f46d43', '#d73027'];
   // user-selectable schemes for the corridor metrics (heat map, map segments, snapped pings); colours low -> high, good end last.
-  // speed7 is the INRIX congestion-scan speed scale (0-10 purple ... 60+ green); speed metrics get its fixed 10 mph classes.
-  const SPEED7 = ['#7e2a8f', '#c0161c', '#ee3b2f', '#f7941d', '#f5e912', '#8cc63e', '#00953b'], SPEED7_BREAKS = [10, 20, 30, 40, 50, 60];
+  // speed7 is the INRIX congestion-scan colour scale (purple ... green); speed metrics get fixed 5 mph classes from 20 to 45 mph.
+  const SPEED7 = ['#7e2a8f', '#c0161c', '#ee3b2f', '#f7941d', '#f5e912', '#8cc63e', '#00953b'], SPEED7_BREAKS = [20, 25, 30, 35, 40, 45];
   const SCHEMES = {
     speed7:  { div: true, c: SPEED7 },
     traffic: { div: true, c: GOOD5 },
