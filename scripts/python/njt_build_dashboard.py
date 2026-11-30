@@ -13,6 +13,7 @@ The template stays data-free in git; this script injects the JSON payload.
 """
 
 import json
+import os
 import sys
 from datetime import datetime
 from pathlib import Path
@@ -27,7 +28,11 @@ from njt_corridor_geo import load_road  # noqa: E402
 from paths import DATA_PROCESSED, HTML  # noqa: E402
 
 TEMPLATE = HTML / "njt_dashboard_template.html"
-OUT = HTML / f"njt_dashboard_{DATASET}.html"
+# --shareable (or env NJT_SHAREABLE=1): build a redistribution-safe page. Skips the licensed INRIX
+# comparison (its source path is the only local-path leak in the payload) and writes to a different
+# filename so .gitignore keeps the full page out but allows the shareable to be committed.
+SHAREABLE = ("--shareable" in sys.argv) or str(os.environ.get("NJT_SHAREABLE", "")).lower() in ("1", "true", "yes")
+OUT = HTML / (f"njt_dashboard_{DATASET}_shareable.html" if SHAREABLE else f"njt_dashboard_{DATASET}.html")
 GRID = 0.001  # degrees, ~360 ft north-south / ~280 ft east-west
 
 
@@ -255,7 +260,9 @@ else:
 # ---------------------------------------------------------------- INRIX travel times + bus comparison (inrix_prep.py, inrix_bus_compare.py)
 inrix = {}
 INRIX_DIR = DATA_PROCESSED / "inrix"
-if (INRIX_DIR / "distributions.json").exists() and (INRIX_DIR / "segments.geojson").exists():
+if SHAREABLE:
+    log("shareable build: skipping licensed INRIX comparison (Bus-vs-traffic tab will show 'INRIX data not built')")
+elif (INRIX_DIR / "distributions.json").exists() and (INRIX_DIR / "segments.geojson").exists():
     dist = json.loads((INRIX_DIR / "distributions.json").read_text(encoding="utf-8"))
     geo = json.loads((INRIX_DIR / "segments.geojson").read_text(encoding="utf-8"))
     inrix = {
