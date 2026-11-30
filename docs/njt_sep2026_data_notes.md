@@ -13,7 +13,10 @@ time it runs 31 Aug 20:00 to 29 Sep 20:00; the evening of 29 Sep and all of
 Build everything with `python scripts/python/njt_pipeline.py --dataset sep2026`
 (about two minutes). Tables land in `outputs/reports/njt_sep2026/`, figures in
 `outputs/figures/njt_sep2026/`, the dashboard at
-`outputs/reports/njt_sep2026/njt_dashboard.html` (16 MB).
+`html/njt_dashboard_sep2026.html` (33 MB).
+
+Where the delay comes from (bus stops vs signals vs traffic, and the
+comparison with INRIX) is in `njt_delay_causes.md`.
 
 The spring-2025 notes (`njt_mar2025_data_notes.md`) describe the columns,
 timepoint pseudo-stops, the balanced boarding counts and the other quirks.

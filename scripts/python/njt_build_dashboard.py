@@ -4,6 +4,7 @@ Reads  data/processed/<dataset>/{apc,avl_clean,perf_*}.parquet
        data/processed/<dataset>/corr_*.parquet            (njt_corridor*.py, optional)
        data/processed/inrix/{distributions.json,segments.geojson}  (inrix_prep.py, optional)
        data/processed/<dataset>/inrix_bus_{agg,runs}.parquet       (inrix_bus_compare.py, optional)
+       data/processed/<dataset>/delay_*.parquet, delay_meta.json   (njt_delay_causes.py, optional)
        html/njt_dashboard_template.html
 Writes html/njt_dashboard_<dataset>.html   (self-contained; open in a browser)
 
@@ -282,9 +283,39 @@ if (INRIX_DIR / "distributions.json").exists() and (INRIX_DIR / "segments.geojso
 else:
     log("inrix: data/processed/inrix not built (run inrix_prep.py); INRIX tab will be empty")
 
+# ---------------------------------------------------------------- delay causes: stops vs signals vs between (njt_delay_causes.py)
+delay = {}
+if (PROC / "delay_meta.json").exists() and (PROC / "delay_bins.parquet").exists():
+    delay = json.loads((PROC / "delay_meta.json").read_text(encoding="utf-8"))
+    DIR_IX = {"Northbound": 0, "Southbound": 1}
+
+    def cube(name, cols):
+        """Additive table as columnar integer arrays (seconds rounded; dir 0 = NB, 1 = SB)."""
+        d = pd.read_parquet(PROC / name)
+        if "dir" in d:
+            d["dir"] = d.dir.map(DIR_IX)
+        return {short: d[col].round(0).astype(int).tolist() for short, col in cols.items()}
+
+    delay["bins"] = cube("delay_bins.parquet", {"route": "route", "wk": "wk", "hour": "hour", "dir": "dir", "bin": "bin", "n": "n", "st": "d_stop", "sg": "d_sig", "md": "d_mid"})
+    delay["sig"] = cube("delay_signals.parquet", {"route": "route", "wk": "wk", "hour": "hour", "dir": "dir", "id": "sig_id", "n": "n", "nd": "n_delayed", "sg": "d_sig"})
+    delay["stp"] = cube("delay_stops.parquet", {"route": "route", "wk": "wk", "hour": "hour", "dir": "dir", "id": "loc_id", "n": "n", "nw": "n_dwell", "st": "d_stop", "dw": "apc_dwell"})
+    if (PROC / "delay_tmc.parquet").exists() and inrix:
+        t = pd.read_parquet(PROC / "delay_tmc.parquet")
+        ids = [x[0] for x in inrix["segs"]]
+        t["i"] = t.tmc.map({k: i for i, k in enumerate(ids)})
+        t = t.dropna(subset=["i"])
+        delay["tmc"] = {k: t[c].round(0).astype(int).tolist() for k, c in {"route": "route", "wk": "wk", "hour": "hour", "i": "i", "n": "n", "bus": "bus_s", "inx": "inrix_s",
+                                                                           "ff": "inrix_ff_s", "st": "d_stop", "sg": "d_sig", "md": "d_mid"}.items()}
+    delay.pop("tmc_ids", None)
+    log(f"delay causes: {len(delay['bins']['n']):,} bin rows, {len(delay['signals'])} signals, {len(delay['stops'])} stop-directions, "
+        f"{len(delay.get('tmc', {}).get('n', [])):,} INRIX segment rows")
+else:
+    log("delay causes not built (run njt_us9_signals.py and njt_delay_causes.py); the delay diagnosis tab will be empty")
+
 payload = {
     "corridor": corr,
     "inrix": inrix,
+    "delay": delay,
     "meta": {"generated": datetime.now().strftime("%Y-%m-%d %H:%M"), "dataset": DATASET, "label": LABEL,
              "date_min": trips.service_date.min().strftime("%Y-%m-%d"),
              "date_max": trips.service_date.max().strftime("%Y-%m-%d"),

@@ -63,3 +63,21 @@ Python scripts for traffic data manipulation. Code is committed; data is not.
   the readings (see `docs/inrix_tt_map.md`). Day types there include mon..sun.
   `inrix_make_sample.py` + `inrix_prep.py --sample` for synthetic data.
   CDN-only, no Node.
+- Delay causes (stops vs signals vs between): `njt_us9_signals.py` builds
+  `data/external/us9_signals.geojson` from OSM once (shared by datasets);
+  `njt_delay_causes.py` runs after `inrix_bus_compare.py` and before
+  `njt_build_dashboard.py` and writes additive `delay_*.parquet` tables
+  (seconds + run counts, so the page sums then divides). Zone sizes and
+  thresholds are constants in `njt_common.py`. Method: `docs/njt_delay_causes.md`.
+- Dashboard theme is the MBI Mobility Platform one (tokens copied from
+  `MBI-Dashboard/web/styles.css` into the template's `:root`, light + dark).
+  Read colours in JS through `C` (built from the tokens), never hard-code hex.
+  Tabs: diag (default), inrix, corr, board ("Ridership"), runs, perf
+  ("On-time performance"); secondary charts live in `<details class="more">`.
+  The board tab reads the same stop payload as perf (per route /
+  direction / daytype / period / hour) and uses `fBoardMetric`
+  (total / per_trip / per_hour) for its figures and the map colour. When
+  Direction = Both, the by-stop chart renders Northbound in cBoardBANB and
+  Southbound in cBoardBASB (separate Plotly figures); otherwise cBoardBASB
+  hides. drawBoardRoutes shows the route × direction summary (passengers per
+  stop per trip) with numeric labels at the end of every bar.

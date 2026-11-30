@@ -8,7 +8,7 @@ NJT_DATASET set so njt_common picks the right folders):
 
     ingest -> explore_apc -> explore_avl -> performance -> corridor
            -> corridor_pings -> run_profiles -> inrix_prep -> inrix_bus_compare
-           -> build_dashboard
+           -> delay_causes -> build_dashboard
 
 `njt_us9_road.py` (OSM roadway geometry) is shared by all datasets and is
 only run with --road; `data/external/us9_road.geojson` is in git already.
@@ -33,9 +33,11 @@ elif "NJT_DATASET" in os.environ:
 from njt_common import DATASET, DATASETS  # noqa: E402
 
 STEPS = ["ingest", "explore_apc", "explore_avl", "performance", "corridor",
-         "corridor_pings", "run_profiles", "inrix_prep", "inrix_bus_compare", "build_dashboard"]
+         "corridor_pings", "run_profiles", "inrix_prep", "inrix_bus_compare", "delay_causes", "build_dashboard"]
 INRIX_STEPS = {"inrix_prep", "inrix_bus_compare"}
 INRIX_SRC = HERE.parents[1] / "INRIX" / "Travel Times"
+SIGNALS = HERE.parents[1] / "data" / "external" / "us9_signals.geojson"
+OSM_RAW = HERE.parents[1] / "data" / "external" / "us9_osm_raw.json"   # fetched by njt_us9_road.py and reused by njt_us9_signals.py
 
 
 def main() -> None:
@@ -56,6 +58,14 @@ def main() -> None:
         if step in INRIX_STEPS and not any(INRIX_SRC.glob("*.csv")):
             print(f"\n===== {step} skipped: no INRIX export in {INRIX_SRC} =====", flush=True)
             continue
+        if step == "delay_causes" and not SIGNALS.exists():   # signal locations are shared by all datasets, built once from OSM
+            if not OSM_RAW.exists():                           # on a fresh clone the OSM cache is missing (git-ignored): fetch it via njt_us9_road.py
+                print("\n===== us9_road  (njt_us9_road.py, bootstrap for signals) =====", flush=True)
+                if subprocess.call([sys.executable, str(HERE / "njt_us9_road.py")], env=env) != 0:
+                    raise SystemExit("us9_road failed")
+            print("\n===== us9_signals  (njt_us9_signals.py) =====", flush=True)
+            if subprocess.call([sys.executable, str(HERE / "njt_us9_signals.py")], env=env) != 0:
+                raise SystemExit("us9_signals failed")
         print(f"\n===== {step}  ({script.name}, dataset {args.dataset}) =====", flush=True)
         t = time.time()
         rc = subprocess.call([sys.executable, str(script)], env=env)

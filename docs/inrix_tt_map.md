@@ -2,7 +2,7 @@
 
 INRIX travel-time distributions per road segment, in two places:
 
-- **Dashboard tab "INRIX traffic vs bus"** in `html/njt_dashboard_<dataset>.html`
+- **Dashboard tab "Bus vs traffic"** in `html/njt_dashboard_<dataset>.html`
   (built by `njt_build_dashboard.py`): the INRIX segments on the corridor map with
   the dashboard's filters (route, direction, day type, period, hour range) plus
   day of week and date window; editable class limits in the map legend, shared
@@ -28,7 +28,7 @@ preprocessing.
 | `scripts/python/inrix_make_sample.py` | synthetic sample data so the map runs without licensed files. |
 
 Pipeline order: `njt_run_profiles.py` → `inrix_prep.py` → `inrix_bus_compare.py`
-→ `njt_build_dashboard.py` (`njt_pipeline.py` runs them in this order and skips
+→ `njt_delay_causes.py` → `njt_build_dashboard.py` (`njt_pipeline.py` runs them in this order and skips
 the INRIX steps when there is no export).
 
 ## Where the INRIX data goes
@@ -98,11 +98,17 @@ route (0 = all) × day type × period / hour (`inrix_bus_agg`: n, median / p25 /
 p75 bus seconds, moving seconds, stopped share, INRIX median of the same slots,
 median ratios), and one row per run summed over its segments (`inrix_bus_runs`).
 
-The dashboard tab shows: INRIX or bus metrics on the map and the segment × hour
-heat map; the selected segment's INRIX distribution by slot with the bus medians
-by hour on top; speeds along the corridor (INRIX, bus incl. stops, bus moving);
-corridor-wide speeds and bus / traffic ratio by hour; the per-run ratio
-histogram; a segment-hour scatter against the 1:1 line; and the segment table.
+The dashboard tab (**Bus vs traffic**) opens with two comparisons built from
+`njt_delay_causes.py` (see `docs/njt_delay_causes.md`): a waterfall from the
+INRIX time to the bus time over the same segments and slots (bus stops, signal
+and queue delay beyond the cars' delay, lower cruising speed), and bus ping
+speeds in a 0.3 mi moving window against the INRIX speed per segment, with
+signals and stops marked. Below them: INRIX or bus metrics on the map and the
+segment × hour heat map, and the selected segment's INRIX distribution by slot
+with the bus medians by hour on top. Under **More detail**: speeds per INRIX
+segment (INRIX, bus incl. stops, bus moving); corridor-wide speeds and bus /
+traffic ratio by hour; the per-run ratio histogram; a segment-hour scatter
+against the 1:1 line; and the segment table.
 
 ## Notes on the US-9 export (Sep 2025 – Nov 2026)
 

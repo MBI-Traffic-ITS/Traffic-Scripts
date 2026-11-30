@@ -71,6 +71,17 @@ PERIOD_KEYS = [p[0] for p in PERIODS]
 PERIOD_LABELS = {p[0]: p[1] for p in PERIODS}
 DAYTYPES = [("weekday", "Weekday"), ("weekend", "Weekend")]
 
+# Delay attribution along US-9 (njt_delay_causes.py). Distances in miles along the direction of travel.
+DELAY_BIN_MI = 0.1        # corridor bins for "where is time lost"
+DELAY_FF_PCT = 85         # unimpeded bus speed = this percentile of moving ping speeds around a bin
+DELAY_FF_WINDOW_MI = 0.2  # ... taken over bins within this distance, so one stop or signal does not lower it
+DELAY_SLOW_MPH = 5        # a ping at or below this speed pins the delay of its interval to the ping's position
+STOP_ZONE_MI = 0.04       # delay within ~210 ft of a stop the run serves can be stop delay
+STOP_LOSS_S = 15          # deceleration + acceleration time allowed on top of the APC dwell
+SIGNAL_UP_MI = 0.12       # approach / queue zone upstream of a signal (~630 ft)
+SIGNAL_DOWN_MI = 0.03     # start-up zone downstream of a signal (~160 ft)
+DWELL_CAP_S = 900         # APC dwell above this is a layover or a clock error
+
 
 def period_of(hour: pd.Series) -> pd.Series:
     """Map an hour-of-day series to a period key."""
