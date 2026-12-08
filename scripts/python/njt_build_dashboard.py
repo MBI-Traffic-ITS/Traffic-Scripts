@@ -78,10 +78,10 @@ stop_rows = []
 for s in stops.itertuples(index=False):
     stop_rows.append([int(s.route), s.direction, s.daytype, s.period, int(s.stop_id), s.stop_desc,
                       r(s.lat, 5), r(s.lon, 5), r(s.stop_seq, 0), int(s.n), int(s.boardings), int(s.alightings),
-                      r(s.served_share), r(s.med_dwell_s, 0), r(s.p90_dwell_s, 0), r(s.avg_load_leaving, 1),
+                      r(s.served_share), r(s.med_dwell_s, 0), r(s.mean_dwell_s, 1), r(s.std_dwell_s, 1), r(s.p90_dwell_s, 0), r(s.avg_load_leaving, 1),
                       r(s.p90_load_leaving, 0), bool(s.is_timepoint), int(s.n_tp), r(s.ontime), r(s.early), r(s.late), r(s.med_dev, 1)])
 STOP_COLS = ["route", "direction", "daytype", "period", "stop_id", "stop_desc", "lat", "lon", "seq", "trips",
-             "boardings", "alightings", "served_share", "med_dwell_s", "p90_dwell_s", "avg_load", "p90_load",
+             "boardings", "alightings", "served_share", "med_dwell_s", "mean_dwell_s", "std_dwell_s", "p90_dwell_s", "avg_load", "p90_load",
              "timepoint", "n_tp", "ontime", "early", "late", "med_dev_min"]
 log(f"stop rows {len(stop_rows):,}")
 

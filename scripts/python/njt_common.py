@@ -217,6 +217,8 @@ def stop_performance(apc: pd.DataFrame, keys=("route", "direction", "stop_id")) 
                 boardings=("boardings", "sum"), alightings=("alightings", "sum"),
                 served_share=("served", "mean"),
                 med_dwell_s=("dwell_use", "median"),
+                mean_dwell_s=("dwell_use", "mean"),
+                std_dwell_s=("dwell_use", "std"),
                 p90_dwell_s=("dwell_use", lambda s: s.quantile(.90)),
                 dwell_per_pax_s=("dwell_per_pax", "median"),
                 avg_load_leaving=("load", "mean"), p90_load_leaving=("load", lambda s: s.quantile(.90)),

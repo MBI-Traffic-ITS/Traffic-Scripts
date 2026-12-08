@@ -544,6 +544,8 @@
       <div class="board-metric-bar" id="dwellMetricBar">
         <span class="eyebrow">Show as</span>
         <button class="btn" data-dw-metric="median">Median dwell (s)</button>
+        <button class="btn" data-dw-metric="mean">Mean dwell (s)</button>
+        <button class="btn" data-dw-metric="std">Std dev (s)</button>
         <button class="btn" data-dw-metric="p90">p90 dwell (s)</button>
         <button class="btn" data-dw-metric="per_pax">Seconds per passenger</button>
         <span class="selhint" style="font-size:11px;color:var(--muted)">applies to every chart and tile below (terminals excluded — they always sit at 0 dwell in the APC feed)</span>
@@ -718,6 +720,9 @@ const DATA = /*__DATA__*/null;
     activity:    { colors: ['#ebf1fa', '#b6cdf0', '#6a9ce0', '#2a78d6', '#1c5cab'], quant: true, f: fmt.n, name: 'Activity (board + alight)' },
     // Dwell metrics on the Dwell-time tab map. Longer dwell is "worse" (slower bus), so use the SEQ5 ramp with fixed break points sized for typical bus APC dwell.
     dwell_median:  { colors: SEQ5, breaks: [5, 15, 30, 60], f: v => v == null ? '–' : Math.round(v) + ' s', name: 'Median dwell' },
+    dwell_mean:    { colors: SEQ5, breaks: [10, 20, 40, 80], f: v => v == null ? '–' : Math.round(v) + ' s', name: 'Mean dwell' },
+    // Std dev of dwell: bigger = more variable. Breaks tuned to typical bus APC dwell variance.
+    dwell_std:     { colors: SEQ5, breaks: [10, 25, 50, 100], f: v => v == null ? '–' : Math.round(v) + ' s', name: 'Std dev dwell' },
     dwell_p90:     { colors: SEQ5, breaks: [15, 30, 60, 120], f: v => v == null ? '–' : Math.round(v) + ' s', name: 'p90 dwell' },
     dwell_per_pax: { colors: SEQ5, breaks: [2, 4, 7, 12], f: v => v == null ? '–' : v.toFixed(1) + ' s / pax', name: 'Dwell per passenger' },
     net_change:  { colors: ['#d73027', '#fdae61', '#eeeae2', '#86b6ef', '#2a78d6'],   // red = unload, blue = load; neutral mid
@@ -2509,13 +2514,17 @@ const DATA = /*__DATA__*/null;
   function dwellValue(x, metric) {
     if (dwellIsTerminal(x)) return null;
     if (metric === 'median') return x[SC.med_dwell_s];
+    if (metric === 'mean') return x[SC.mean_dwell_s];
+    if (metric === 'std') return x[SC.std_dwell_s];
     if (metric === 'p90') return x[SC.p90_dwell_s];
     if (metric === 'per_pax') return dwellPerPax(x);
     return null;
   }
   const dwellUnit = m => m === 'per_pax' ? 's / pax' : 's';
-  const dwellLabel = m => m === 'median' ? 'Median dwell' : m === 'p90' ? 'p90 dwell' : 'Seconds per passenger';
-  const dwellScaleKey = m => m === 'median' ? 'dwell_median' : m === 'p90' ? 'dwell_p90' : 'dwell_per_pax';
+  const DWELL_METRIC_LABELS = { median: 'Median dwell', mean: 'Mean dwell', std: 'Std dev dwell', p90: 'p90 dwell', per_pax: 'Seconds per passenger' };
+  const DWELL_METRIC_SCALES = { median: 'dwell_median', mean: 'dwell_mean', std: 'dwell_std', p90: 'dwell_p90', per_pax: 'dwell_per_pax' };
+  const dwellLabel = m => DWELL_METRIC_LABELS[m] || m;
+  const dwellScaleKey = m => DWELL_METRIC_SCALES[m] || 'dwell_median';
   const dwellFmtValue = v => v == null ? '' : v < 1 ? v.toFixed(2) : v < 10 ? v.toFixed(1) : Math.round(v).toString();
   function dwellZoomToStop(x, opts = {}) {
     if (!x || x[SC.lat] == null) return;
@@ -2545,7 +2554,7 @@ const DATA = /*__DATA__*/null;
         const mk = L.circleMarker([x[SC.lat], x[SC.lon]], { radius: rad, color: isSel ? C.sel : C.surface, weight: isSel ? 2.5 : 1, fillColor: sc.color(v), fillOpacity: isSel ? 1 : 0.9 })
           .bindPopup(`<b>${x[SC.stop_desc]}</b><br>Route ${x[SC.route]} ${x[SC.direction]} · stop ${x[SC.stop_id]} · seq ${x[SC.seq]}<br>
             Trips ${fmt.n(x[SC.trips])} · activity ${act.toFixed(1)} / trip · served ${fmt.pct(x[SC.served_share])}<br>
-            Median dwell ${fmt.i(x[SC.med_dwell_s])} s · p90 ${fmt.i(x[SC.p90_dwell_s])} s${dwellPerPax(x) != null ? ' · ' + dwellPerPax(x).toFixed(1) + ' s / pax' : ''}`, { maxWidth: 320 })
+            Median ${fmt.i(x[SC.med_dwell_s])} s · mean ${fmt.f1(x[SC.mean_dwell_s])} s · std ${fmt.f1(x[SC.std_dwell_s])} s · p90 ${fmt.i(x[SC.p90_dwell_s])} s${dwellPerPax(x) != null ? ' · ' + dwellPerPax(x).toFixed(1) + ' s / pax' : ''}`, { maxWidth: 360 })
           .on('click', () => dwellZoomToStop(x, { toggle: true })).addTo(gDwellStops);
         dwellStopMarkers.set(stopKey(x), mk);
       });
@@ -2652,29 +2661,36 @@ const DATA = /*__DATA__*/null;
   }
   function drawDwellHour(s) {
     const el = $('cDwellHour'), m = s.dwellmetric;
-    // trip-weighted average across stops per hour; p90 line is trip-weighted average of the p90 values
-    const acc = Array.from({ length: 24 }, () => ({ wn: 0, wmed: 0, wp90: 0, wact: 0, trips: 0 }));
+    // trip-weighted mean / median / p90 across stops per hour. Std is the trip-weighted average of per-stop stds; it understates true hour-wide spread but tracks relative variability by hour.
+    const acc = Array.from({ length: 24 }, () => ({ wn: 0, wmed: 0, wmean: 0, wstd: 0, wp90: 0, wact: 0, trips: 0 }));
     HOUR_ROWS.forEach(x => {
       if (!(s.route === 'all' || x[SC.route] === +s.route) || !(s.dir === 'all' || x[SC.direction] === s.dir) || x[SC.daytype] !== (s.day === 'all' ? 'all' : s.day)) return;
       if (dwellIsTerminal(x)) return;
       const h = +x[SC.period].slice(1), w = x[SC.trips] || 0; if (!w) return;
       const act = ((x[SC.boardings] || 0) + (x[SC.alightings] || 0));
-      const a = acc[h]; a.wn += w; a.wmed += (x[SC.med_dwell_s] || 0) * w; a.wp90 += (x[SC.p90_dwell_s] || 0) * w; a.wact += act; a.trips += w;
+      const a = acc[h]; a.wn += w; a.wmed += (x[SC.med_dwell_s] || 0) * w; a.wmean += (x[SC.mean_dwell_s] || 0) * w;
+      a.wstd += (x[SC.std_dwell_s] || 0) * w; a.wp90 += (x[SC.p90_dwell_s] || 0) * w; a.wact += act; a.trips += w;
     });
-    const xs = [], med = [], p90 = [], perp = [], cd = [];
+    const xs = [], med = [], mean = [], std = [], p90 = [], perp = [], cd = [];
     for (let h = 0; h < 24; h++) { const a = acc[h]; xs.push(h);
-      const mv = a.wn ? a.wmed / a.wn : null, pv = a.wn ? a.wp90 / a.wn : null, ap = a.trips ? a.wact / a.trips : 0;
-      med.push(mv); p90.push(pv); perp.push(mv != null && ap >= 0.3 ? mv / ap : null); cd.push([Math.round(a.trips), ap.toFixed(1)]);
+      const mv = a.wn ? a.wmed / a.wn : null, meanV = a.wn ? a.wmean / a.wn : null, stdV = a.wn ? a.wstd / a.wn : null, pv = a.wn ? a.wp90 / a.wn : null, ap = a.trips ? a.wact / a.trips : 0;
+      med.push(mv); mean.push(meanV); std.push(stdV); p90.push(pv); perp.push(meanV != null && ap >= 0.3 ? meanV / ap : null);
+      cd.push([Math.round(a.trips), ap.toFixed(1)]);
     }
-    dwellHourRows = xs.map((h, i) => [h, med[i], p90[i], perp[i], cd[i][0], cd[i][1]]);
-    const yValues = m === 'median' ? med : m === 'p90' ? p90 : perp;
-    const yBand = m === 'median' ? p90 : null;   // show p90 overlay only when the main metric is median (extra context)
+    dwellHourRows = xs.map((h, i) => [h, med[i], mean[i], std[i], p90[i], perp[i], cd[i][0], cd[i][1]]);
+    const yMap = { median: med, mean, std, p90, per_pax: perp };
+    const yValues = yMap[m] || med;
+    // Second line to contextualise: median metric gets a p90 overlay; mean gets ± std error bars via the band; others no overlay.
+    const yBand = m === 'median' ? p90 : null;
+    const stdErr = m === 'mean' ? std : null;
     const [hb0, hb1] = s.hours ? [s.h0, s.h1 + 1] : periodHours[s.period];
     const lay = deep(base); lay.barmode = 'group'; lay.bargap = 0.18; lay.margin.t = 26; lay.legend = { orientation: 'h', y: 1.02, yanchor: 'bottom', x: 0, font: { size: 10 } };
     lay.xaxis.title = { text: 'Hour of day (bus arrived at stop)', font: { size: 10 } }; lay.xaxis.dtick = 1; lay.xaxis.range = [-0.5, 23.5]; lay.xaxis.tickfont = { size: 9 };
     lay.yaxis.title = { text: dwellLabel(m) + ' (' + dwellUnit(m) + ')', font: { size: 10 } }; lay.yaxis.rangemode = 'tozero';
     if (s.hours || s.period !== 'all') lay.shapes = [{ type: 'rect', xref: 'x', yref: 'paper', x0: hb0 - 0.5, x1: hb1 - 0.5, y0: 0, y1: 1, fillcolor: C.text2, opacity: 0.08, line: { width: 0 } }];
-    const traces = [{ type: 'bar', x: xs, y: yValues, name: dwellLabel(m), marker: { color: C.s1 }, customdata: cd, hovertemplate: '%{x}:00 — %{y:.1f} ' + dwellUnit(m) + ' (%{customdata[0]} trips, activity %{customdata[1]})<extra></extra>' }];
+    const barTrace = { type: 'bar', x: xs, y: yValues, name: dwellLabel(m), marker: { color: C.s1 }, customdata: cd, hovertemplate: '%{x}:00 — %{y:.1f} ' + dwellUnit(m) + ' (%{customdata[0]} trips, activity %{customdata[1]})<extra></extra>' };
+    if (stdErr) barTrace.error_y = { type: 'data', array: stdErr, color: C.text2, thickness: 1, width: 3 };
+    const traces = [barTrace];
     if (yBand) traces.push({ type: 'scatter', mode: 'lines+markers', x: xs, y: yBand, name: 'p90 overlay', line: { color: C.s2, width: 2 }, marker: { size: 5 }, hovertemplate: '%{x}:00 — p90 %{y:.1f} s<extra></extra>' });
     Plotly.react(el, traces, lay, cfg);
     const peak = yValues.indexOf(Math.max(...yValues.filter(v => v != null)));
@@ -2702,34 +2718,44 @@ const DATA = /*__DATA__*/null;
     $('dwellTopNote').textContent = `top 12 · ${s.route === 'all' ? 'all routes' : 'route ' + s.route} · ${selText(fDay)}, ${periodText(s)} · ${dwellLabel(m).toLowerCase()}`;
   }
   const DWELL_COLS = [['stop_desc', 'Stop', 'l'], ['route', 'Route'], ['direction', 'Dir', 'l'], ['seq', 'Seq'], ['trips', 'Trips'],
-    ['med_dwell_s', 'Median s'], ['p90_dwell_s', 'p90 s'], ['per_pax', 'Secs / pax', 'f1'], ['activity', 'Act / trip', 'f1'], ['served_share', 'Served %', 'pct']];
+    ['med_dwell_s', 'Median s'], ['mean_dwell_s', 'Mean s', 'f1'], ['std_dwell_s', 'Std s', 'f1'], ['p90_dwell_s', 'p90 s'],
+    ['per_pax', 'Secs / pax', 'f1'], ['activity', 'Act / trip', 'f1'], ['served_share', 'Served %', 'pct']];
   const DWELL_COL_IDX = Object.fromEntries(DWELL_COLS.map((c, i) => [c[0], i]));
   const dwellSort = { key: 'med_dwell_s', dir: -1 };
   function drawDwellTable(s, stops) {
     const rows = stops.filter(x => !dwellIsTerminal(x)).map(x => {
       const act = ((x[SC.boardings] || 0) + (x[SC.alightings] || 0)) / Math.max(1, x[SC.trips] || 1);
-      return [x[SC.stop_desc], x[SC.route], x[SC.direction], x[SC.seq], x[SC.trips], x[SC.med_dwell_s], x[SC.p90_dwell_s], dwellPerPax(x), act, x[SC.served_share], x /* handle for row click */];
+      return [x[SC.stop_desc], x[SC.route], x[SC.direction], x[SC.seq], x[SC.trips],
+              x[SC.med_dwell_s], x[SC.mean_dwell_s], x[SC.std_dwell_s], x[SC.p90_dwell_s],
+              dwellPerPax(x), act, x[SC.served_share], x /* handle for row click */];
     });
     dwellTableRows = rows;
-    makeTable('tDwell', 'dwellTableNote', DWELL_COLS, DWELL_COL_IDX, rows, dwellSort, 800, 'non-terminal stops' + (s.hours ? HOURS_NOTE : ''), r => dwellZoomToStop(r[10]));
+    makeTable('tDwell', 'dwellTableNote', DWELL_COLS, DWELL_COL_IDX, rows, dwellSort, 800, 'non-terminal stops' + (s.hours ? HOURS_NOTE : ''), r => dwellZoomToStop(r[12]));
   }
   function drawDwellKpis(s, stops) {
     const nt = stops.filter(x => !dwellIsTerminal(x));
     const med = nt.map(x => x[SC.med_dwell_s]).filter(v => v != null && v > 0);
+    const mn = nt.map(x => x[SC.mean_dwell_s]).filter(v => v != null && v > 0);
+    const sd = nt.map(x => x[SC.std_dwell_s]).filter(v => v != null && v > 0);
     const p90 = nt.map(x => x[SC.p90_dwell_s]).filter(v => v != null && v > 0);
     const perp = nt.map(x => dwellPerPax(x)).filter(v => v != null);
-    const overall = median(med), overallP90 = median(p90), overallPerPax = median(perp);
-    const trips = nt.reduce((a, x) => a + (x[SC.trips] || 0), 0);
-    const totalDwellMin = nt.reduce((a, x) => a + ((x[SC.med_dwell_s] || 0) * (x[SC.trips] || 0)), 0) / 60;
+    // trip-weighted fleet-wide: sum(mean × trips) / sum(trips) is the true mean dwell across every trip-stop in the filter (not just averaged across stops)
+    const wTrips = nt.reduce((a, x) => a + (x[SC.trips] || 0), 0);
+    const wMean = wTrips ? nt.reduce((a, x) => a + (x[SC.mean_dwell_s] || 0) * (x[SC.trips] || 0), 0) / wTrips : null;
+    const overall = median(med), overallP90 = median(p90), overallPerPax = median(perp), overallStd = median(sd);
+    const totalDwellMin = nt.reduce((a, x) => a + ((x[SC.mean_dwell_s] || 0) * (x[SC.trips] || 0)), 0) / 60;
     $('kpisDwell').innerHTML = kpiHtml([
       ['Non-terminal stops', fmt.n(nt.length)],
+      ['Trip-weighted mean', wMean != null ? wMean.toFixed(1) + ' s' : '–'],
       ['Median dwell (across stops)', overall != null ? Math.round(overall) + ' s' : '–'],
+      ['Mean dwell (across stops)', mn.length ? Math.round(mn.reduce((a, v) => a + v, 0) / mn.length) + ' s' : '–'],
+      ['Std dev (across stops)', overallStd != null ? Math.round(overallStd) + ' s' : '–'],
       ['p90 dwell (across stops)', overallP90 != null ? Math.round(overallP90) + ' s' : '–'],
       ['Secs / passenger', overallPerPax != null ? overallPerPax.toFixed(1) + ' s' : '–'],
-      ['Total trip-stops', fmt.n(trips)],
+      ['Total trip-stops', fmt.n(wTrips)],
       ['Total dwell minutes', fmt.n(Math.round(totalDwellMin))],
     ]);
-    const unitTxt = s.dwellmetric === 'per_pax' ? 'seconds per passenger' : s.dwellmetric === 'p90' ? 'p90 dwell seconds' : 'median dwell seconds';
+    const unitTxt = { median: 'median dwell seconds', mean: 'mean dwell seconds', std: 'dwell standard-deviation seconds', p90: 'p90 dwell seconds', per_pax: 'seconds per passenger' }[s.dwellmetric] || 'median dwell seconds';
     $('dwellLede').textContent = `How long buses sit at each stop, from the APC arrival-to-departure clock. ${s.route === 'all' ? 'All routes' : 'Route ' + s.route} · ${s.dir === 'all' ? 'both directions' : s.dir.toLowerCase()} · ${selText(fDay).toLowerCase()}, ${periodText(s)}. Every chart below is currently in "${unitTxt}" mode — use the Show-as bar to switch. Terminals are excluded because their arrival and departure share a clock in the APC feed.`;
     const top = [...nt].sort((a, b) => (b[SC.med_dwell_s] || 0) - (a[SC.med_dwell_s] || 0))[0];
     const slope = perp.length ? median(perp) : null;
@@ -2741,6 +2767,7 @@ const DATA = /*__DATA__*/null;
   }
   function drawDwell(s) {
     const stops = filteredStops(s);
+    updateDwellMetricBtns();   // keep the Show-as button highlight in sync with the current metric (readHash may have changed it)
     drawDwellKpis(s, stops); drawDwellMap(s, stops); drawDwellBA(s, stops); drawDwellRoutes(s, stops);
     drawDwellHour(s); drawDwellTop(s, stops); drawDwellTable(s, stops);
   }
@@ -2756,12 +2783,12 @@ const DATA = /*__DATA__*/null;
   ['fDwellScope', 'lDwellBARoutes', 'lDwellBALabels'].forEach(id => $(id).addEventListener('change', () => { const s = state(); drawDwellBA(s, filteredStops(s)); writeHash(); }));
   $('clearDwellSel').onclick = () => { dwellSelStop = null; const s = state(); drawDwellMap(s, filteredStops(s)); writeHash(); };
   $('dlDwellStops').onclick = () => { if (!dwellTableRows.length) return alert('No stops.'); download(`njt_dwell_stops_${tag(state())}.csv`,
-    csv(DWELL_COLS.map(c => c[0]), dwellTableRows.map(r => r.slice(0, 10)))); };
+    csv(DWELL_COLS.map(c => c[0]), dwellTableRows.map(r => r.slice(0, 12)))); };
   $('dlDwellRoutes').onclick = () => { if (!dwellRouteRows.length) return alert('No route rows.'); download(`njt_dwell_route_direction_${tag(state())}.csv`,
     csv(['route', 'direction', 'stops', 'avg_dwell_s', 'trips', 'activity_per_stop_per_trip'],
       dwellRouteRows.map(r => [r.route, r.direction, r.stops, r.avg.toFixed(2), r.trips, r.actPerStop.toFixed(3)]))); };
   $('dlDwellHour').onclick = () => { if (!dwellHourRows.length) return alert('No hourly rows.'); download(`njt_dwell_by_hour_${tag(state())}.csv`,
-    csv(['hour', 'median_dwell_s', 'p90_dwell_s', 'secs_per_pax', 'trip_stops', 'activity_per_trip'], dwellHourRows.map(r => r.map(v => v == null ? '' : v)))); };
+    csv(['hour', 'median_dwell_s', 'mean_dwell_s', 'std_dwell_s', 'p90_dwell_s', 'secs_per_pax', 'trip_stops', 'activity_per_trip'], dwellHourRows.map(r => r.map(v => v == null ? '' : v)))); };
 
   // ================= per-chart CSV export (whatever is currently plotted) =================
   const CD_NAMES = { cOtp: ['n'], cDaily: ['n'], cTT: [], cBA: ['trips', 'boardings', 'alightings'], cSotp: ['n_tp', 'median_dev_min', 'route'], cStopPie: [],
@@ -2869,7 +2896,7 @@ const DATA = /*__DATA__*/null;
     const sa = p.get('spa'), sb = p.get('spb'); if (sa != null && sb != null && CL[+sa] && CL[+sb]) span = { a: +sa, b: +sb };
     const st = p.get('stop'); if (st && /^\d+\|(Inbound|Outbound)\|\d+$/.test(st)) { const [r, d, id] = st.split('|'); selStop = [+r, d, +id]; }
     const bst = p.get('bst'); if (bst && /^\d+\|(Inbound|Outbound)\|\d+$/.test(bst)) { const [r, d, id] = bst.split('|'); boardSelStop = [+r, d, +id]; }
-    const dwm = p.get('dwm'); if (dwm === 'median' || dwm === 'p90' || dwm === 'per_pax') dwellMetric = dwm;
+    const dwm = p.get('dwm'); if (dwm && DWELL_METRIC_LABELS[dwm]) dwellMetric = dwm;
     const dwst = p.get('dwst'); if (dwst && /^\d+\|(Inbound|Outbound)\|\d+$/.test(dwst)) { const [r, d, id] = dwst.split('|'); dwellSelStop = [+r, d, +id]; }
     const sp = p.get('split'); if (sp != null && !isNaN(+sp) && +sp >= 20 && +sp <= 80) applySplit(+sp);
     const bk = p.get('brk'); if (bk) bk.split('|').forEach(x => { const [k, v] = x.split(':'); if (SCALES[k] && SCALES[k].kind && v) { const b = v.split(',').map(Number); if (b.length >= 2 && b.every(n => !isNaN(n))) BRK[k] = b.sort((a, c) => a - c); } });
