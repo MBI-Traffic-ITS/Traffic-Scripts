@@ -225,6 +225,7 @@
     <button data-tab="inrix">Bus vs traffic</button>
     <button data-tab="corr">Corridor times</button>
     <button data-tab="board">Ridership</button>
+    <button data-tab="dwell">Dwell time</button>
     <button data-tab="runs">Run profiles</button>
     <button data-tab="perf">On-time performance</button>
   </nav>
@@ -329,6 +330,23 @@
         <button id="dlBoardLoad">Load profile CSV</button>
       </div>
 
+      <div class="tabonly dwell" id="drawerDwell">
+        <h3>Dwell time</h3>
+        <label>Colour stops on map by <select id="fDwellMapColor">
+          <option value="median">Median dwell (s)</option>
+          <option value="p90">p90 dwell (s)</option>
+          <option value="per_pax">Dwell per passenger (s)</option>
+        </select> <i class="help" data-help="How the map stops are coloured. Median dwell = the typical trip's time with doors open at that stop. p90 = the slow 10% of trips. Dwell per passenger = median dwell ÷ average activity (boardings + alightings) per trip — the implied seconds the bus spends on each rider, useful for dwell-time models.">?</i></label>
+        <label class="chk"><input type="checkbox" id="lDwellStops" checked> Stops</label>
+        <label class="chk"><input type="checkbox" id="lDwellLines" checked> Route lines</label>
+        <h3>Selection</h3>
+        <button id="clearDwellSel">Clear selected stop</button>
+        <h3>Download</h3>
+        <button id="dlDwellStops">Stops dwell CSV (filtered)</button>
+        <button id="dlDwellRoutes">Route × direction summary CSV</button>
+        <button id="dlDwellHour">Hourly dwell CSV</button>
+      </div>
+
       <div class="tabonly runs" id="drawerRuns">
         <h3>Runs</h3>
         <label>Date <select id="fRunDate"><option value="all">All dates</option></select></label>
@@ -380,6 +398,7 @@
     <div id="map4" class="map"></div>
     <div id="map5" class="map"></div>
     <div id="map6" class="map"></div>
+    <div id="map7" class="map"></div>
     <div class="mapover mapnote" id="mapNote"></div>
     <button class="mapbtn" id="fitSel">Fit to selection</button>
     <div class="mapover maplegend" id="mapLegend"></div>
@@ -514,6 +533,40 @@
         <div class="chartwrap"><div id="cBoardDwell" class="chart" style="height:280px"></div><div class="msg" id="cBoardDwellMsg"></div></div></div>
       <div class="panel"><h2>Stop ridership table <span id="boardTableNote"></span><i class="help" data-help="Every stop in the current filters. Boardings / alightings per trip is activity divided by trips serving that stop; served = share of trips with any boarding or alighting; net = boardings − alightings (positive means loading). Click a header to sort; click a row to zoom the map.">?</i></h2>
         <div class="tablewrap"><table id="tBoard" class="clickable"><thead></thead><tbody></tbody></table></div></div>
+      </details>
+    </div>
+
+    <div id="pane-dwell" class="pane">
+      <h2 class="lead">Dwell time</h2>
+      <p class="lede" id="dwellLede"></p>
+      <div class="kpis" id="kpisDwell"></div>
+      <ul class="takeaways" id="dwellTakeaways"></ul>
+      <div class="board-metric-bar" id="dwellMetricBar">
+        <span class="eyebrow">Show as</span>
+        <button class="btn" data-dw-metric="median">Median dwell (s)</button>
+        <button class="btn" data-dw-metric="p90">p90 dwell (s)</button>
+        <button class="btn" data-dw-metric="per_pax">Seconds per passenger</button>
+        <span class="selhint" style="font-size:11px;color:var(--muted)">applies to every chart and tile below (terminals excluded — they always sit at 0 dwell in the APC feed)</span>
+      </div>
+      <div class="panel"><h2>By stop <span id="dwellBANote"></span><i class="help" data-help="Dwell for each stop in the current filters, stacked by route so a shared stop shows which routes are slower there. The metric is set with the Show-as bar above. When Direction = Both, Northbound is on top and Southbound below. The number at the end of each bar is the stop's value for the active metric. Click a bar to zoom the map.">?</i></h2>
+        <div class="btnrow" style="margin:0 0 6px">
+          <select id="fDwellScope">
+            <option value="corridor">Corridor stops, ordered along US-9</option>
+            <option value="seq">All stops, by stop sequence (single route)</option>
+          </select>
+          <label class="chk"><input type="checkbox" id="lDwellBARoutes" checked> Split by route (stacked)</label>
+          <label class="chk"><input type="checkbox" id="lDwellBALabels" checked> Numbers at bar ends</label>
+        </div>
+        <div class="chartwrap" id="wrapDwellBANB"><div style="font-size:11px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:var(--muted);margin:0 0 3px" id="dwellBANBTitle">Northbound</div><div id="cDwellBANB" class="chart" style="height:340px"></div><div class="msg" id="cDwellBANBMsg"></div></div>
+        <div class="chartwrap" id="wrapDwellBASB" style="margin-top:14px"><div style="font-size:11px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:var(--muted);margin:0 0 3px">Southbound</div><div id="cDwellBASB" class="chart" style="height:340px"></div><div class="msg" id="cDwellBASBMsg"></div></div></div>
+      <div class="panel"><h2>By route and direction <span id="dwellRouteNote"></span><i class="help" data-help="Average dwell per non-terminal stop for every route × direction, in the metric you pick above. Computed by averaging each stop's value across the stops the filter kept, so routes with different stop counts compare on equal terms. The number at each bar's end is the exact value. Hover for stops served, trip count and activity.">?</i></h2>
+        <div class="chartwrap"><div id="cDwellRoutes" class="chart" style="height:280px"></div><div class="msg" id="cDwellRoutesMsg"></div></div></div>
+      <div class="panel"><h2>By hour of day <span id="dwellHourNote"></span><i class="help" data-help="Dwell time by the hour the bus reached each stop: trip-weighted median per clock hour, with a p90 line on top. Dwell climbs with ridership, so you should see the peaks line up with the AM / PM commute. The shaded band marks the selected period or hour range; the chart itself always shows the full day.">?</i></h2><div id="cDwellHour" class="chart" style="height:240px"></div></div>
+      <details class="more"><summary>More detail <span>top dwell stops, stop dwell table</span></summary>
+      <div class="panel"><h2>Top dwell stops <span id="dwellTopNote"></span><i class="help" data-help="The twelve stops with the highest dwell in the current filters, ranked by the active metric. Bars are stacked by route so the colour shows which routes drive the dwell at shared stops. Click a bar to zoom the map. Terminals are excluded.">?</i></h2>
+        <div class="chartwrap"><div id="cDwellTop" class="chart" style="height:340px"></div><div class="msg" id="cDwellTopMsg"></div></div></div>
+      <div class="panel"><h2>Stop dwell table <span id="dwellTableNote"></span><i class="help" data-help="Every stop in the current filters with dwell data. Click a header to sort; click a row to zoom the map. Activity = boardings + alightings per trip. 'Secs / pax' is median dwell ÷ activity (0 shown when activity &lt; 0.3 / trip to avoid noisy divisions).">?</i></h2>
+        <div class="tablewrap"><table id="tDwell" class="clickable"><thead></thead><tbody></tbody></table></div></div>
       </details>
     </div>
 
@@ -663,6 +716,10 @@ const DATA = /*__DATA__*/null;
     bus_stopped: { kind: 'bad', breaks: [0.05, 0.1, 0.2, 0.3], f: fmt.pct, name: 'Bus stopped share', unit: '', dp: 2 },
     bus_n:       { kind: 'seq', quant: true, f: fmt.n, name: 'Bus traversals', unit: '', dp: 0 },
     activity:    { colors: ['#ebf1fa', '#b6cdf0', '#6a9ce0', '#2a78d6', '#1c5cab'], quant: true, f: fmt.n, name: 'Activity (board + alight)' },
+    // Dwell metrics on the Dwell-time tab map. Longer dwell is "worse" (slower bus), so use the SEQ5 ramp with fixed break points sized for typical bus APC dwell.
+    dwell_median:  { colors: SEQ5, breaks: [5, 15, 30, 60], f: v => v == null ? '–' : Math.round(v) + ' s', name: 'Median dwell' },
+    dwell_p90:     { colors: SEQ5, breaks: [15, 30, 60, 120], f: v => v == null ? '–' : Math.round(v) + ' s', name: 'p90 dwell' },
+    dwell_per_pax: { colors: SEQ5, breaks: [2, 4, 7, 12], f: v => v == null ? '–' : v.toFixed(1) + ' s / pax', name: 'Dwell per passenger' },
     net_change:  { colors: ['#d73027', '#fdae61', '#eeeae2', '#86b6ef', '#2a78d6'],   // red = unload, blue = load; neutral mid
                    breaks: [-15, -3, 3, 15], f: v => v == null ? '–' : (v > 0 ? '+' : '') + Math.round(v), name: 'Net load change',
                    labels: ['unloading ≥ 15', '−15 to −3 (unloading)', '±3 (balanced)', '+3 to +15 (loading)', 'loading ≥ 15'] },
@@ -712,7 +769,8 @@ const DATA = /*__DATA__*/null;
     return { route: fRoute.value, dir: fDir.value, day: fDay.value, period: fPeriod.value, color: fColor.value,
              segcolor: $('fSegColor').value, minmi: +$('fMinMi').value, h0, h1, hours: HAS_HOURS && !(h0 === 0 && h1 === 23),
              win: $('fInxWin').value || 'all', dow: $('fInxDow').value, ixmetric: $('fInxMetric').value, ixtime: $('fInxTime').value, ixbin: +$('fInxBin').value,
-             boardmap: $('fBoardMapColor').value, boardmetric: $('fBoardMetric').value }; };
+             boardmap: $('fBoardMapColor').value, boardmetric: $('fBoardMetric').value,
+             dwellmap: $('fDwellMapColor').value, dwellmetric: dwellMetric }; };
   const periodHours = { all: [0, 24], early: [0, 6], am: [6, 9], mid: [9, 15], pm: [15, 19], eve: [19, 24] };
   const selText = el => el.options[el.selectedIndex].text;
   const periodText = s => s.hours ? `hours ${pad(s.h0)}–${pad(s.h1)}` : selText(fPeriod);
@@ -731,7 +789,7 @@ const DATA = /*__DATA__*/null;
   $('mapcol').addEventListener('transitionend', () => invalidateMaps());
   function resizeCharts() { document.querySelectorAll('.chart, #cStopPie').forEach(el => { if (el.offsetParent && el.data) { try { Plotly.Plots.resize(el); } catch (e) {} } }); }
   document.querySelectorAll('details.more').forEach(d => d.addEventListener('toggle', () => resizeCharts()));
-  const TAB_MAP = { diag: 'map5', perf: 'map', corr: 'map2', runs: 'map3', inrix: 'map4', board: 'map6' }, TAB_DRAWER = { diag: 'drawerDiag', perf: 'drawerPerf', corr: 'drawerCorr', runs: 'drawerRuns', inrix: 'drawerInrix', board: 'drawerBoard' };
+  const TAB_MAP = { diag: 'map5', perf: 'map', corr: 'map2', runs: 'map3', inrix: 'map4', board: 'map6', dwell: 'map7' }, TAB_DRAWER = { diag: 'drawerDiag', perf: 'drawerPerf', corr: 'drawerCorr', runs: 'drawerRuns', inrix: 'drawerInrix', board: 'drawerBoard', dwell: 'drawerDwell' };
   function setTab(t) {
     activeTab = t;
     document.querySelectorAll('.tabs button').forEach(b => b.classList.toggle('active', b.dataset.tab === t));
@@ -782,13 +840,13 @@ const DATA = /*__DATA__*/null;
     m.setBase($('fBase').value);
     return m;
   }
-  const map = mkMap('map'), map2 = mkMap('map2'), map3 = mkMap('map3'), map4 = mkMap('map4'), map5 = mkMap('map5'), map6 = mkMap('map6');
-  const MAPS = { diag: map5, perf: map, corr: map2, runs: map3, inrix: map4, board: map6 };
+  const map = mkMap('map'), map2 = mkMap('map2'), map3 = mkMap('map3'), map4 = mkMap('map4'), map5 = mkMap('map5'), map6 = mkMap('map6'), map7 = mkMap('map7');
+  const MAPS = { diag: map5, perf: map, corr: map2, runs: map3, inrix: map4, board: map6, dwell: map7 };
   const gLines = L.layerGroup().addTo(map), gStops = L.layerGroup().addTo(map), gPings = L.layerGroup();
   const gSegs = L.layerGroup().addTo(map2), gCStops = L.layerGroup().addTo(map2), gCPings = L.layerGroup();
   const gRunRoad = L.layerGroup().addTo(map3), gRunStops = L.layerGroup().addTo(map3), gRunPts = L.layerGroup().addTo(map3);
   const gInxRoad = L.layerGroup().addTo(map4), gInxSegs = L.layerGroup().addTo(map4), gInxStops = L.layerGroup().addTo(map4), gInxPings = L.layerGroup();
-  let selBounds = null, legendHtml = { diag: '', perf: '', corr: '', runs: '', inrix: '', board: '' }, noteText = { diag: '', perf: '', corr: '', runs: '', inrix: '', board: '' };
+  let selBounds = null, legendHtml = { diag: '', perf: '', corr: '', runs: '', inrix: '', board: '', dwell: '' }, noteText = { diag: '', perf: '', corr: '', runs: '', inrix: '', board: '', dwell: '' };
   $('fitSel').onclick = () => { if (selBounds) map.fitBounds(selBounds.pad(0.05)); };
   function updateMapOverlays() { $('mapLegend').innerHTML = legendHtml[activeTab]; $('mapNote').textContent = noteText[activeTab]; }
 
@@ -2440,6 +2498,271 @@ const DATA = /*__DATA__*/null;
   $('dlBoardHour').onclick = () => { if (!boardHourRows.length) return alert('No hourly rows.'); const s = state(); download(`njt_board_by_hour_${tag(s)}.csv`, csv(['hour', 'boardings', 'alightings', 'trips'], boardHourRows)); };
   $('dlBoardLoad').onclick = () => { if (!boardLoadRows.length) return alert('No load profile.'); download(`njt_board_load_profile_${tag(state())}.csv`, csv(['route', 'direction', 'pattern', 'daytype', 'period', 'stop_seq', 'stop_desc', 'mean_on', 'mean_off', 'mean_load', 'p90_load'], boardLoadRows)); };
 
+  // ================= dwell-time tab =================
+  // Dwell metrics come straight from the stop payload (med_dwell_s, p90_dwell_s) plus a derived "seconds per passenger" = median / (activity / trips).
+  // Terminals are filtered out (they always show 0 dwell in the APC feed). Hour rows (HOUR_ROWS) give the by-hour chart.
+  const gDwellLines = L.layerGroup().addTo(map7), gDwellStops = L.layerGroup().addTo(map7), gDwellSel = L.layerGroup().addTo(map7);
+  let dwellStopMarkers = new Map(), dwellTableRows = [], dwellHourRows = [], dwellRouteRows = [], dwellSelStop = null;
+  const dwellIsTerminal = x => (x[SC.med_dwell_s] === 0) || x[SC.med_dwell_s] == null;
+  function dwellPerPax(x) { const act = ((x[SC.boardings] || 0) + (x[SC.alightings] || 0)) / Math.max(1, x[SC.trips] || 1);
+    return act >= 0.3 && x[SC.med_dwell_s] > 0 ? x[SC.med_dwell_s] / act : null; }
+  function dwellValue(x, metric) {
+    if (dwellIsTerminal(x)) return null;
+    if (metric === 'median') return x[SC.med_dwell_s];
+    if (metric === 'p90') return x[SC.p90_dwell_s];
+    if (metric === 'per_pax') return dwellPerPax(x);
+    return null;
+  }
+  const dwellUnit = m => m === 'per_pax' ? 's / pax' : 's';
+  const dwellLabel = m => m === 'median' ? 'Median dwell' : m === 'p90' ? 'p90 dwell' : 'Seconds per passenger';
+  const dwellScaleKey = m => m === 'median' ? 'dwell_median' : m === 'p90' ? 'dwell_p90' : 'dwell_per_pax';
+  const dwellFmtValue = v => v == null ? '' : v < 1 ? v.toFixed(2) : v < 10 ? v.toFixed(1) : Math.round(v).toString();
+  function dwellZoomToStop(x, opts = {}) {
+    if (!x || x[SC.lat] == null) return;
+    const match = dwellSelStop && dwellSelStop[0] === x[SC.route] && dwellSelStop[1] === x[SC.direction] && dwellSelStop[2] === x[SC.stop_id];
+    dwellSelStop = opts.toggle && match ? null : [x[SC.route], x[SC.direction], x[SC.stop_id]];
+    if (activeTab === 'dwell') { const s = state(); drawDwellMap(s, filteredStops(s)); }
+    if (dwellSelStop) { map7.setView([x[SC.lat], x[SC.lon]], Math.max(map7.getZoom(), 15), { animate: false });
+      const mk = dwellStopMarkers.get(stopKey(x)); if (mk) mk.openPopup(); }
+    writeHash();
+  }
+  function drawDwellMap(s, stops) {
+    gDwellLines.clearLayers(); gDwellStops.clearLayers(); gDwellSel.clearLayers(); dwellStopMarkers.clear();
+    if ($('lDwellLines').checked) DATA.patterns.filter(p => (s.route === 'all' || p.r === +s.route) && (s.dir === 'all' || p.d === s.dir)).forEach(p => {
+      L.polyline(p.pts.filter(q => q[0] != null && q[1] != null), { color: p.d === 'Inbound' ? C.s1 : C.s2, weight: 2, opacity: 0.35 }).addTo(gDwellLines)
+        .bindTooltip(`Route ${p.r} ${p.d}, pattern ${p.p} (${p.trips} trips)`, { sticky: true }); });
+    const metric = s.dwellmap, key = dwellScaleKey(metric), nonTerm = stops.filter(x => !dwellIsTerminal(x)),
+      vals = nonTerm.map(x => dwellValue(x, metric)), sc = makeScale(key, vals);
+    let selectedRow = null;
+    if ($('lDwellStops').checked) {
+      // marker size by trips at the stop (busier = larger), capped so smaller stops stay readable
+      const maxTrips = Math.max(1, ...nonTerm.map(x => x[SC.trips] || 0));
+      nonTerm.forEach(x => {
+        const v = dwellValue(x, metric), rad = 3 + 7 * Math.sqrt((x[SC.trips] || 0) / maxTrips);
+        const isSel = dwellSelStop && dwellSelStop[0] === x[SC.route] && dwellSelStop[1] === x[SC.direction] && dwellSelStop[2] === x[SC.stop_id];
+        if (isSel) selectedRow = x;
+        const act = ((x[SC.boardings] || 0) + (x[SC.alightings] || 0)) / Math.max(1, x[SC.trips] || 1);
+        const mk = L.circleMarker([x[SC.lat], x[SC.lon]], { radius: rad, color: isSel ? C.sel : C.surface, weight: isSel ? 2.5 : 1, fillColor: sc.color(v), fillOpacity: isSel ? 1 : 0.9 })
+          .bindPopup(`<b>${x[SC.stop_desc]}</b><br>Route ${x[SC.route]} ${x[SC.direction]} · stop ${x[SC.stop_id]} · seq ${x[SC.seq]}<br>
+            Trips ${fmt.n(x[SC.trips])} · activity ${act.toFixed(1)} / trip · served ${fmt.pct(x[SC.served_share])}<br>
+            Median dwell ${fmt.i(x[SC.med_dwell_s])} s · p90 ${fmt.i(x[SC.p90_dwell_s])} s${dwellPerPax(x) != null ? ' · ' + dwellPerPax(x).toFixed(1) + ' s / pax' : ''}`, { maxWidth: 320 })
+          .on('click', () => dwellZoomToStop(x, { toggle: true })).addTo(gDwellStops);
+        dwellStopMarkers.set(stopKey(x), mk);
+      });
+    }
+    if (selectedRow) { const [la, lo] = [selectedRow[SC.lat], selectedRow[SC.lon]];
+      L.circleMarker([la, lo], { radius: 20, color: C.sel, weight: 2, opacity: 0.6, fillColor: C.sel, fillOpacity: 0.08, interactive: false }).addTo(gDwellSel);
+      L.circleMarker([la, lo], { radius: 12, color: C.sel, weight: 2, opacity: 0.85, fill: false, interactive: false }).addTo(gDwellSel);
+    }
+    legendHtml.dwell = sc.legend + `<span>size = trips at stop</span><span><i class="dot" style="background:${C.s1}"></i>Inbound <i class="dot" style="background:${C.s2}"></i>Outbound</span>` +
+      (selectedRow ? `<span><i class="dot" style="border:2px solid ${C.sel};background:transparent"></i>selected stop</span>` : '');
+    noteText.dwell = selectedRow
+      ? `Selected: ${selectedRow[SC.stop_desc]} · R${selectedRow[SC.route]} ${selectedRow[SC.direction]} — click again to clear`
+      : `${nonTerm.length} stops · ${dwellLabel(metric).toLowerCase()} (${dwellUnit(metric)})`;
+    if (activeTab === 'dwell') updateMapOverlays();
+  }
+  function drawDwellBAFor(s, stops, dir, elId, msgId) {
+    const el = $(elId), scope = $('fDwellScope').value, splitRoutes = $('lDwellBARoutes').checked, showLabels = $('lDwellBALabels').checked, m = s.dwellmetric;
+    const dirStops = stops.filter(x => x[SC.direction] === dir && !dwellIsTerminal(x));
+    const fail = text => { Plotly.react(el, [], deep(base), cfg); showMsg(msgId, text); return null; };
+    if (!dirStops.length) return fail('No non-terminal stops for this direction.');
+    let groups = {}, order = [];
+    if (scope === 'seq') {
+      if (s.route === 'all') return fail('Stop-sequence view needs a single route.');
+      dirStops.forEach(x => { const k = x[SC.stop_id]; groups[k] = groups[k] || { label: x[SC.stop_desc], seq: x[SC.seq], rows: [] }; groups[k].rows.push(x); });
+      order = Object.keys(groups).sort((a, b) => groups[a].seq - groups[b].seq);
+    } else {
+      dirStops.forEach(x => { const l = nearestLoc(x[SC.lat], x[SC.lon]); if (!l) return; const k = l[0]; groups[k] = groups[k] || { label: l[1], pos: l[4], rows: [] }; groups[k].rows.push(x); });
+      order = Object.keys(groups).sort((a, b) => dir === 'Inbound' ? groups[a].pos - groups[b].pos : groups[b].pos - groups[a].pos);
+    }
+    // keep only stops that have at least one route with a non-null dwell value
+    order = order.filter(k => groups[k].rows.some(x => dwellValue(x, m) != null));
+    if (!order.length) return fail('No stops with dwell data for this selection.');
+    showMsg(msgId, '');
+    const labels = order.map(k => groups[k].label.replace(/PARK\/RIDE/g, 'P&R').slice(0, 26));
+    const routes = splitRoutes ? [...new Set(dirStops.map(x => x[SC.route]))].sort((a, b) => a - b) : [0];
+    // for stacked labels: show the max route value at the end of the longest segment
+    const stopMax = order.map(k => groups[k].rows.reduce((mx, x) => Math.max(mx, dwellValue(x, m) || 0), 0));
+    const lastRouteByStop = order.map((k, i) => { let best = null, bv = -1;
+      groups[k].rows.forEach(x => { const v = dwellValue(x, m); if (v != null && v > bv) { bv = v; best = x[SC.route]; } }); return best; });
+    const traces = [];
+    routes.forEach(rt => {
+      const col = splitRoutes ? (ROUTE_COLOR[rt] || C.s1) : C.s1;
+      const vals = order.map(k => { const xs = splitRoutes ? groups[k].rows.filter(x => x[SC.route] === rt) : groups[k].rows;
+        const vs = xs.map(x => dwellValue(x, m)).filter(v => v != null);
+        return vs.length ? vs.reduce((a, b) => a + b, 0) / vs.length : null; });
+      const txt = vals.map((v, i) => showLabels && (!splitRoutes || lastRouteByStop[i] === rt) ? dwellFmtValue(stopMax[i]) + dwellUnit(m).replace(' / pax', '') : '');
+      const cd = order.map(k => { const xs = splitRoutes ? groups[k].rows.filter(x => x[SC.route] === rt) : groups[k].rows;
+        const tr = xs.reduce((a, x) => a + (x[SC.trips] || 0), 0);
+        return [tr, xs[0] ? xs[0][SC.med_dwell_s] : null, xs[0] ? xs[0][SC.p90_dwell_s] : null]; });
+      traces.push({ type: 'bar', y: labels, x: vals, name: splitRoutes ? 'Route ' + rt : dwellLabel(m), orientation: 'h',
+        marker: { color: col }, text: txt, textposition: 'outside', textfont: { size: 9.5, color: C.text2 }, cliponaxis: false, customdata: cd,
+        hovertemplate: '%{y}<br>' + dwellLabel(m) + ' %{x:.1f} ' + dwellUnit(m) + '<br>trips %{customdata[0]} · median %{customdata[1]} s · p90 %{customdata[2]} s<extra>' + (splitRoutes ? 'Route ' + rt : '') + '</extra>' });
+    });
+    const lay = deep(base); lay.barmode = splitRoutes ? 'stack' : 'group'; lay.margin = { l: 210, r: 60, t: 30, b: 34 }; lay.hovermode = 'closest';
+    lay.yaxis = { autorange: 'reversed', tickfont: { size: 9 }, automargin: true };
+    const headroom = Math.max(1, ...stopMax) * 0.18 + 2;
+    lay.xaxis = { gridcolor: C.grid, zeroline: true, zerolinecolor: C.axis, title: { text: dwellLabel(m) + ' (' + dwellUnit(m) + ')', font: { size: 10 } }, rangemode: 'tozero', range: showLabels ? [0, Math.max(1, ...stopMax) + headroom] : null };
+    lay.legend = { orientation: 'h', y: 1.02, yanchor: 'bottom', x: 0, font: { size: 10 } };
+    const h = Math.max(220, Math.min(1400, 70 + order.length * 16)); el.style.height = h + 'px'; lay.height = h;
+    Plotly.react(el, traces, lay, cfg);
+    if (el._dwellBaBound) try { el.removeAllListeners('plotly_click'); } catch (e) {}
+    el._dwellBaBound = true;
+    el.on('plotly_click', ev => { const pt = ev.points && ev.points[0]; if (!pt) return; const key = order[pt.pointNumber]; if (!groups[key]) return;
+      const g = groups[key].rows, nm = (pt.data && pt.data.name || '').match(/Route\s+(\d+)/), picked = nm ? g.find(r => r[SC.route] === +nm[1]) : null;
+      dwellZoomToStop(picked || g[0]); });
+    return { n: order.length };
+  }
+  function drawDwellBA(s, stops) {
+    const both = s.dir === 'all';
+    $('wrapDwellBANB').style.display = ''; $('wrapDwellBASB').style.display = both ? '' : 'none';
+    $('dwellBANBTitle').textContent = both ? 'Northbound' : (s.dir === 'Inbound' ? 'Northbound / Inbound' : 'Southbound / Outbound');
+    const dir1 = both ? 'Inbound' : s.dir, r1 = drawDwellBAFor(s, stops, dir1, 'cDwellBANB', 'cDwellBANBMsg');
+    const r2 = both ? drawDwellBAFor(s, stops, 'Outbound', 'cDwellBASB', 'cDwellBASBMsg') : null;
+    const m = s.dwellmetric;
+    $('dwellBANote').textContent = [`${s.route === 'all' ? 'all routes' : 'route ' + s.route}`, `${selText(fDay)}, ${periodText(s)}`, dwellLabel(m).toLowerCase(),
+      both ? `NB ${r1 ? r1.n : 0} stops, SB ${r2 ? r2.n : 0} stops` : (r1 ? `${r1.n} stops` : 'no stops'), 'click a bar to zoom the map'].join(' · ');
+  }
+  function drawDwellRoutes(s, stops) {
+    const el = $('cDwellRoutes'), m = s.dwellmetric;
+    const agg = new Map();
+    stops.forEach(x => { const v = dwellValue(x, m); if (v == null) return;
+      const k = x[SC.route] + '|' + x[SC.direction]; let o = agg.get(k);
+      if (!o) { o = { route: x[SC.route], direction: x[SC.direction], stops: 0, sum: 0, trips: 0, activity: 0 }; agg.set(k, o); }
+      o.stops += 1; o.sum += v; o.trips = Math.max(o.trips, x[SC.trips] || 0);
+      o.activity += ((x[SC.boardings] || 0) + (x[SC.alightings] || 0)) / Math.max(1, x[SC.trips] || 1);
+    });
+    const rows = [...agg.values()].map(o => ({ ...o, avg: o.stops ? o.sum / o.stops : 0, actPerStop: o.stops ? o.activity / o.stops : 0 })).sort((a, b) => b.avg - a.avg);
+    if (!rows.length) { Plotly.react(el, [], deep(base), cfg); showMsg('cDwellRoutesMsg', 'No stops with dwell data.'); $('dwellRouteNote').textContent = ''; dwellRouteRows = []; return; }
+    showMsg('cDwellRoutesMsg', '');
+    dwellRouteRows = rows;
+    const labels = rows.map(r => `R${r.route} ${r.direction === 'Inbound' ? 'NB' : 'SB'}`);
+    const traces = [{ type: 'bar', orientation: 'h', y: labels, x: rows.map(r => r.avg), name: dwellLabel(m),
+      marker: { color: rows.map(r => ROUTE_COLOR[r.route] || C.s1) },
+      text: rows.map(r => dwellFmtValue(r.avg) + ' ' + dwellUnit(m).replace(' / pax', '')), textposition: 'outside', textfont: { size: 10, color: C.text2 }, cliponaxis: false,
+      customdata: rows.map(r => [r.stops, r.trips, r.actPerStop.toFixed(1)]),
+      hovertemplate: '%{y}<br>' + dwellLabel(m) + ' %{x:.1f} ' + dwellUnit(m) + ' (avg of %{customdata[0]} non-terminal stops)<br>%{customdata[1]} trips · activity %{customdata[2]} / stop / trip<extra></extra>' }];
+    const lay = deep(base); lay.margin = { l: 72, r: 60, t: 10, b: 36 }; lay.hovermode = 'closest';
+    const maxV = Math.max(0, ...rows.map(r => r.avg));
+    lay.xaxis = { gridcolor: C.grid, zeroline: true, zerolinecolor: C.axis, title: { text: dwellLabel(m) + ' (' + dwellUnit(m) + ')', font: { size: 10 } }, rangemode: 'tozero', range: [0, maxV * 1.2 + 2] };
+    lay.yaxis = { autorange: 'reversed', tickfont: { size: 11 }, automargin: true };
+    const h = Math.max(140, Math.min(600, 40 + rows.length * 26)); el.style.height = h + 'px'; lay.height = h;
+    Plotly.react(el, traces, lay, cfg);
+    $('dwellRouteNote').textContent = `${rows.length} route × direction combinations · ${s.route === 'all' ? 'all routes' : 'route ' + s.route} · ${selText(fDay)}, ${periodText(s)} · ${dwellLabel(m).toLowerCase()}`;
+  }
+  function drawDwellHour(s) {
+    const el = $('cDwellHour'), m = s.dwellmetric;
+    // trip-weighted average across stops per hour; p90 line is trip-weighted average of the p90 values
+    const acc = Array.from({ length: 24 }, () => ({ wn: 0, wmed: 0, wp90: 0, wact: 0, trips: 0 }));
+    HOUR_ROWS.forEach(x => {
+      if (!(s.route === 'all' || x[SC.route] === +s.route) || !(s.dir === 'all' || x[SC.direction] === s.dir) || x[SC.daytype] !== (s.day === 'all' ? 'all' : s.day)) return;
+      if (dwellIsTerminal(x)) return;
+      const h = +x[SC.period].slice(1), w = x[SC.trips] || 0; if (!w) return;
+      const act = ((x[SC.boardings] || 0) + (x[SC.alightings] || 0));
+      const a = acc[h]; a.wn += w; a.wmed += (x[SC.med_dwell_s] || 0) * w; a.wp90 += (x[SC.p90_dwell_s] || 0) * w; a.wact += act; a.trips += w;
+    });
+    const xs = [], med = [], p90 = [], perp = [], cd = [];
+    for (let h = 0; h < 24; h++) { const a = acc[h]; xs.push(h);
+      const mv = a.wn ? a.wmed / a.wn : null, pv = a.wn ? a.wp90 / a.wn : null, ap = a.trips ? a.wact / a.trips : 0;
+      med.push(mv); p90.push(pv); perp.push(mv != null && ap >= 0.3 ? mv / ap : null); cd.push([Math.round(a.trips), ap.toFixed(1)]);
+    }
+    dwellHourRows = xs.map((h, i) => [h, med[i], p90[i], perp[i], cd[i][0], cd[i][1]]);
+    const yValues = m === 'median' ? med : m === 'p90' ? p90 : perp;
+    const yBand = m === 'median' ? p90 : null;   // show p90 overlay only when the main metric is median (extra context)
+    const [hb0, hb1] = s.hours ? [s.h0, s.h1 + 1] : periodHours[s.period];
+    const lay = deep(base); lay.barmode = 'group'; lay.bargap = 0.18; lay.margin.t = 26; lay.legend = { orientation: 'h', y: 1.02, yanchor: 'bottom', x: 0, font: { size: 10 } };
+    lay.xaxis.title = { text: 'Hour of day (bus arrived at stop)', font: { size: 10 } }; lay.xaxis.dtick = 1; lay.xaxis.range = [-0.5, 23.5]; lay.xaxis.tickfont = { size: 9 };
+    lay.yaxis.title = { text: dwellLabel(m) + ' (' + dwellUnit(m) + ')', font: { size: 10 } }; lay.yaxis.rangemode = 'tozero';
+    if (s.hours || s.period !== 'all') lay.shapes = [{ type: 'rect', xref: 'x', yref: 'paper', x0: hb0 - 0.5, x1: hb1 - 0.5, y0: 0, y1: 1, fillcolor: C.text2, opacity: 0.08, line: { width: 0 } }];
+    const traces = [{ type: 'bar', x: xs, y: yValues, name: dwellLabel(m), marker: { color: C.s1 }, customdata: cd, hovertemplate: '%{x}:00 — %{y:.1f} ' + dwellUnit(m) + ' (%{customdata[0]} trips, activity %{customdata[1]})<extra></extra>' }];
+    if (yBand) traces.push({ type: 'scatter', mode: 'lines+markers', x: xs, y: yBand, name: 'p90 overlay', line: { color: C.s2, width: 2 }, marker: { size: 5 }, hovertemplate: '%{x}:00 — p90 %{y:.1f} s<extra></extra>' });
+    Plotly.react(el, traces, lay, cfg);
+    const peak = yValues.indexOf(Math.max(...yValues.filter(v => v != null)));
+    $('dwellHourNote').textContent = `peak ${dwellLabel(m).toLowerCase()} at ${pad(peak)}:00 · ${selText(fDay)}${s.route === 'all' ? '' : ' · route ' + s.route}${s.dir === 'all' ? '' : ' · ' + s.dir} · shaded = selected period`;
+  }
+  function drawDwellTop(s, stops) {
+    const el = $('cDwellTop'), m = s.dwellmetric, nonTerm = stops.filter(x => !dwellIsTerminal(x) && (x[SC.trips] || 0) >= 20);
+    const ranked = nonTerm.map(x => ({ x, v: dwellValue(x, m) })).filter(r => r.v != null && r.v > 0).sort((a, b) => b.v - a.v).slice(0, 12);
+    if (!ranked.length) { Plotly.react(el, [], deep(base), cfg); showMsg('cDwellTopMsg', 'No stops.'); $('dwellTopNote').textContent = ''; return; }
+    showMsg('cDwellTopMsg', '');
+    const labels = ranked.map(r => r.x[SC.stop_desc].replace(/PARK\/RIDE/g, 'P&R').slice(0, 28) + ' · ' + r.x[SC.direction][0]);
+    const routes = [...new Set(ranked.map(r => r.x[SC.route]))].sort((a, b) => a - b);
+    const traces = routes.map(rt => ({ type: 'bar', orientation: 'h', y: labels, x: ranked.map(r => r.x[SC.route] === rt ? r.v : null), name: 'Route ' + rt,
+      marker: { color: ROUTE_COLOR[rt] || C.s1 }, customdata: ranked.map(r => [r.x[SC.trips], ((r.x[SC.boardings] || 0) + (r.x[SC.alightings] || 0)) / Math.max(1, r.x[SC.trips])]),
+      text: ranked.map(r => r.x[SC.route] === rt ? dwellFmtValue(r.v) : ''), textposition: 'outside', textfont: { size: 10, color: C.text2 }, cliponaxis: false,
+      hovertemplate: '%{y}<br>' + dwellLabel(m) + ' %{x:.1f} ' + dwellUnit(m) + '<br>%{customdata[0]} trips · activity %{customdata[1]:.1f} / trip<extra>Route %{fullData.name}</extra>' }));
+    const lay = deep(base); lay.barmode = 'stack'; lay.margin = { l: 210, r: 60, t: 8, b: 34 }; lay.hovermode = 'closest';
+    lay.yaxis = { autorange: 'reversed', tickfont: { size: 10 }, automargin: true };
+    lay.xaxis = { gridcolor: C.grid, zeroline: false, rangemode: 'tozero', title: { text: dwellLabel(m) + ' (' + dwellUnit(m) + ')', font: { size: 10 } } };
+    lay.legend = { orientation: 'h', y: 1.04, yanchor: 'bottom', x: 0, font: { size: 10 } };
+    Plotly.react(el, traces, lay, cfg);
+    if (el._dwellTopBound) try { el.removeAllListeners('plotly_click'); } catch (e) {}
+    el._dwellTopBound = true;
+    el.on('plotly_click', ev => { const pt = ev.points && ev.points[0]; if (pt && ranked[pt.pointNumber]) dwellZoomToStop(ranked[pt.pointNumber].x); });
+    $('dwellTopNote').textContent = `top 12 · ${s.route === 'all' ? 'all routes' : 'route ' + s.route} · ${selText(fDay)}, ${periodText(s)} · ${dwellLabel(m).toLowerCase()}`;
+  }
+  const DWELL_COLS = [['stop_desc', 'Stop', 'l'], ['route', 'Route'], ['direction', 'Dir', 'l'], ['seq', 'Seq'], ['trips', 'Trips'],
+    ['med_dwell_s', 'Median s'], ['p90_dwell_s', 'p90 s'], ['per_pax', 'Secs / pax', 'f1'], ['activity', 'Act / trip', 'f1'], ['served_share', 'Served %', 'pct']];
+  const DWELL_COL_IDX = Object.fromEntries(DWELL_COLS.map((c, i) => [c[0], i]));
+  const dwellSort = { key: 'med_dwell_s', dir: -1 };
+  function drawDwellTable(s, stops) {
+    const rows = stops.filter(x => !dwellIsTerminal(x)).map(x => {
+      const act = ((x[SC.boardings] || 0) + (x[SC.alightings] || 0)) / Math.max(1, x[SC.trips] || 1);
+      return [x[SC.stop_desc], x[SC.route], x[SC.direction], x[SC.seq], x[SC.trips], x[SC.med_dwell_s], x[SC.p90_dwell_s], dwellPerPax(x), act, x[SC.served_share], x /* handle for row click */];
+    });
+    dwellTableRows = rows;
+    makeTable('tDwell', 'dwellTableNote', DWELL_COLS, DWELL_COL_IDX, rows, dwellSort, 800, 'non-terminal stops' + (s.hours ? HOURS_NOTE : ''), r => dwellZoomToStop(r[10]));
+  }
+  function drawDwellKpis(s, stops) {
+    const nt = stops.filter(x => !dwellIsTerminal(x));
+    const med = nt.map(x => x[SC.med_dwell_s]).filter(v => v != null && v > 0);
+    const p90 = nt.map(x => x[SC.p90_dwell_s]).filter(v => v != null && v > 0);
+    const perp = nt.map(x => dwellPerPax(x)).filter(v => v != null);
+    const overall = median(med), overallP90 = median(p90), overallPerPax = median(perp);
+    const trips = nt.reduce((a, x) => a + (x[SC.trips] || 0), 0);
+    const totalDwellMin = nt.reduce((a, x) => a + ((x[SC.med_dwell_s] || 0) * (x[SC.trips] || 0)), 0) / 60;
+    $('kpisDwell').innerHTML = kpiHtml([
+      ['Non-terminal stops', fmt.n(nt.length)],
+      ['Median dwell (across stops)', overall != null ? Math.round(overall) + ' s' : '–'],
+      ['p90 dwell (across stops)', overallP90 != null ? Math.round(overallP90) + ' s' : '–'],
+      ['Secs / passenger', overallPerPax != null ? overallPerPax.toFixed(1) + ' s' : '–'],
+      ['Total trip-stops', fmt.n(trips)],
+      ['Total dwell minutes', fmt.n(Math.round(totalDwellMin))],
+    ]);
+    const unitTxt = s.dwellmetric === 'per_pax' ? 'seconds per passenger' : s.dwellmetric === 'p90' ? 'p90 dwell seconds' : 'median dwell seconds';
+    $('dwellLede').textContent = `How long buses sit at each stop, from the APC arrival-to-departure clock. ${s.route === 'all' ? 'All routes' : 'Route ' + s.route} · ${s.dir === 'all' ? 'both directions' : s.dir.toLowerCase()} · ${selText(fDay).toLowerCase()}, ${periodText(s)}. Every chart below is currently in "${unitTxt}" mode — use the Show-as bar to switch. Terminals are excluded because their arrival and departure share a clock in the APC feed.`;
+    const top = [...nt].sort((a, b) => (b[SC.med_dwell_s] || 0) - (a[SC.med_dwell_s] || 0))[0];
+    const slope = perp.length ? median(perp) : null;
+    const li = [];
+    if (top) li.push(`<li class="info"><i></i>Longest median dwell: <b>${top[SC.stop_desc]}</b> (${top[SC.direction].toLowerCase()}, route ${top[SC.route]}) · ${Math.round(top[SC.med_dwell_s])} s median over ${fmt.n(top[SC.trips])} trips (activity ${(((top[SC.boardings]||0)+(top[SC.alightings]||0))/Math.max(1,top[SC.trips])).toFixed(1)} / trip).</li>`);
+    if (slope != null) li.push(`<li class="info"><i></i>Across stops, the median spends about <b>${slope.toFixed(1)} s per passenger</b> served — consistent with the usual ~4 s / passenger rule for bus APC dwell models.</li>`);
+    li.push(`<li class="info"><i></i>Across the ${nt.length.toLocaleString()} non-terminal stops in the filter, buses lose roughly ${fmt.n(Math.round(totalDwellMin))} trip-minutes to dwell in total (sum of median dwell × trips).</li>`);
+    $('dwellTakeaways').innerHTML = li.join('');
+  }
+  function drawDwell(s) {
+    const stops = filteredStops(s);
+    drawDwellKpis(s, stops); drawDwellMap(s, stops); drawDwellBA(s, stops); drawDwellRoutes(s, stops);
+    drawDwellHour(s); drawDwellTop(s, stops); drawDwellTable(s, stops);
+  }
+  // 'Show as' buttons on the Dwell tab. Dwell has no global 'Per' select (unlike Ridership), so the buttons own the current metric via `dwellMetric`; state() reads it.
+  let dwellMetric = 'median';
+  function updateDwellMetricBtns() { document.querySelectorAll('[data-dw-metric]').forEach(b => b.classList.toggle('on', b.dataset.dwMetric === dwellMetric)); }
+  document.querySelectorAll('[data-dw-metric]').forEach(b => b.onclick = () => {
+    if (dwellMetric === b.dataset.dwMetric) return;
+    dwellMetric = b.dataset.dwMetric; updateDwellMetricBtns();
+    if (activeTab === 'dwell') drawDwell(state()); writeHash();
+  });
+  updateDwellMetricBtns();
+  ['fDwellScope', 'lDwellBARoutes', 'lDwellBALabels'].forEach(id => $(id).addEventListener('change', () => { const s = state(); drawDwellBA(s, filteredStops(s)); writeHash(); }));
+  $('clearDwellSel').onclick = () => { dwellSelStop = null; const s = state(); drawDwellMap(s, filteredStops(s)); writeHash(); };
+  $('dlDwellStops').onclick = () => { if (!dwellTableRows.length) return alert('No stops.'); download(`njt_dwell_stops_${tag(state())}.csv`,
+    csv(DWELL_COLS.map(c => c[0]), dwellTableRows.map(r => r.slice(0, 10)))); };
+  $('dlDwellRoutes').onclick = () => { if (!dwellRouteRows.length) return alert('No route rows.'); download(`njt_dwell_route_direction_${tag(state())}.csv`,
+    csv(['route', 'direction', 'stops', 'avg_dwell_s', 'trips', 'activity_per_stop_per_trip'],
+      dwellRouteRows.map(r => [r.route, r.direction, r.stops, r.avg.toFixed(2), r.trips, r.actPerStop.toFixed(3)]))); };
+  $('dlDwellHour').onclick = () => { if (!dwellHourRows.length) return alert('No hourly rows.'); download(`njt_dwell_by_hour_${tag(state())}.csv`,
+    csv(['hour', 'median_dwell_s', 'p90_dwell_s', 'secs_per_pax', 'trip_stops', 'activity_per_trip'], dwellHourRows.map(r => r.map(v => v == null ? '' : v)))); };
+
   // ================= per-chart CSV export (whatever is currently plotted) =================
   const CD_NAMES = { cOtp: ['n'], cDaily: ['n'], cTT: [], cBA: ['trips', 'boardings', 'alightings'], cSotp: ['n_tp', 'median_dev_min', 'route'], cStopPie: [],
     cSelRoute: ['n', 'mean_min', 'p90_min'], cSelHour: ['n'], cCorrTT: ['n'], cProf: [], cSlow: ['n', 'miles', 'median_s', 'mph'], cCorrHist: [],
@@ -2448,6 +2771,8 @@ const DATA = /*__DATA__*/null;
     cInxCorrNB: [], cInxCorrSB: [], cInxHour: ['n', 'segment_mi'], cInxRatioHour: [], cInxRuns: [], cInxScatter: [],
     cDiagNB: ['runs', 'unimpeded_mph'], cDiagSB: ['runs', 'unimpeded_mph'], cDiagHour: [], cInxWater: [], cInxPingNB: [], cInxPingSB: [],
     cBoardBANB: ['trips', 'boardings', 'alightings'], cBoardBASB: ['trips', 'boardings', 'alightings'], cBoardRoutes: ['trips', 'stops_served', 'total', 'direction'],
+    cDwellBANB: ['trips', 'median_s', 'p90_s'], cDwellBASB: ['trips', 'median_s', 'p90_s'], cDwellRoutes: ['stops', 'trips', 'activity_per_stop'],
+    cDwellHour: ['trip_stops', 'activity_per_trip'], cDwellTop: ['trips', 'activity_per_trip'],
     cBoardHour: [], cBoardLoad: [], cBoardTopOn: ['trips', 'route', 'direction'], cBoardTopOff: ['trips', 'route', 'direction'], cBoardDwell: [] };
   function exportChart(id) {
     const gd = $(id); if (!gd || !gd.data || !gd.data.length) return alert('Nothing plotted.');
@@ -2473,7 +2798,7 @@ const DATA = /*__DATA__*/null;
     if (!rows.length) return alert('Nothing plotted.');
     download(`njt_${id.replace(/^c/, '').toLowerCase()}_${tag(state())}.csv`, csv(cols, rows));
   }
-  const TABLE_DL = { tStops: 'dlStops', tSegs: 'dlSegs', tSel: 'dlSelSummary', tRuns: 'dlRuns', tInxSegs: 'dlInxSegs', tDiag: 'dlDiagHot', tBoard: 'dlBoardStops' };
+  const TABLE_DL = { tStops: 'dlStops', tSegs: 'dlSegs', tSel: 'dlSelSummary', tRuns: 'dlRuns', tInxSegs: 'dlInxSegs', tDiag: 'dlDiagHot', tBoard: 'dlBoardStops', tDwell: 'dlDwellStops' };
   function addDownloadButtons() {
     document.querySelectorAll('.chart, table, #cStopPie').forEach(el => {
       if (!el.id) return;
@@ -2525,10 +2850,12 @@ const DATA = /*__DATA__*/null;
   const HASH = { route: fRoute, dir: fDir, day: fDay, period: fPeriod, hfrom: $('fHourFrom'), hto: $('fHourTo'), color: fColor, base: $('fBase'), segcolor: $('fSegColor'), scheme: $('fScheme'), minmi: $('fMinMi'), selmode: $('fSelMode'),
                  rundate: $('fRunDate'), runmax: $('fRunMax'), runcolor: $('fRunColor'), runlabels: $('fRunLabels'),
                  win: $('fInxWin'), dow: $('fInxDow'), ixmetric: $('fInxMetric'), ixtime: $('fInxTime'), dgkind: $('fDiagKind'),
-                 bmap: $('fBoardMapColor'), bmetric: $('fBoardMetric'), bscope: $('fBoardScope') };
+                 bmap: $('fBoardMapColor'), bmetric: $('fBoardMetric'), bscope: $('fBoardScope'),
+                 dwmap: $('fDwellMapColor'), dwscope: $('fDwellScope') };
   const CHK = { us9: $('fUs9'), stops: $('lStops'), lines: $('lLines'), pings: $('lPings'), pingspeed: $('lPingSpeed'), cstops: $('lCorrStops'), cpings: $('lCorrPings'), rev: $('lRevScale'), runmedian: $('lRunMedian'), runmap: $('lRunMapPts'),
                 ixstops: $('lInxStops'), ixpings: $('lInxPings'), ixroad: $('lInxRoad'), dgsig: $('lDiagSig'), dgstops: $('lDiagStops'),
-                bstops: $('lBoardStops'), blines: $('lBoardLines'), bbaroutes: $('lBoardBARoutes'), bbanet: $('lBoardBANet'), bbalab: $('lBoardBALabels') };
+                bstops: $('lBoardStops'), blines: $('lBoardLines'), bbaroutes: $('lBoardBARoutes'), bbanet: $('lBoardBANet'), bbalab: $('lBoardBALabels'),
+                dwstops: $('lDwellStops'), dwlines: $('lDwellLines'), dwbaroutes: $('lDwellBARoutes'), dwbalab: $('lDwellBALabels') };
   function readHash() {
     const p = new URLSearchParams(location.hash.replace(/^#/, ''));
     for (const [k, el] of Object.entries(HASH)) { const v = p.get(k); if (v != null && [...el.options].some(o => o.value === v)) el.value = v; }
@@ -2542,6 +2869,8 @@ const DATA = /*__DATA__*/null;
     const sa = p.get('spa'), sb = p.get('spb'); if (sa != null && sb != null && CL[+sa] && CL[+sb]) span = { a: +sa, b: +sb };
     const st = p.get('stop'); if (st && /^\d+\|(Inbound|Outbound)\|\d+$/.test(st)) { const [r, d, id] = st.split('|'); selStop = [+r, d, +id]; }
     const bst = p.get('bst'); if (bst && /^\d+\|(Inbound|Outbound)\|\d+$/.test(bst)) { const [r, d, id] = bst.split('|'); boardSelStop = [+r, d, +id]; }
+    const dwm = p.get('dwm'); if (dwm === 'median' || dwm === 'p90' || dwm === 'per_pax') dwellMetric = dwm;
+    const dwst = p.get('dwst'); if (dwst && /^\d+\|(Inbound|Outbound)\|\d+$/.test(dwst)) { const [r, d, id] = dwst.split('|'); dwellSelStop = [+r, d, +id]; }
     const sp = p.get('split'); if (sp != null && !isNaN(+sp) && +sp >= 20 && +sp <= 80) applySplit(+sp);
     const bk = p.get('brk'); if (bk) bk.split('|').forEach(x => { const [k, v] = x.split(':'); if (SCALES[k] && SCALES[k].kind && v) { const b = v.split(',').map(Number); if (b.length >= 2 && b.every(n => !isNaN(n))) BRK[k] = b.sort((a, c) => a - c); } });
   }
@@ -2553,6 +2882,8 @@ const DATA = /*__DATA__*/null;
     if (span.a != null && span.b != null) { p.set('spa', span.a); p.set('spb', span.b); }
     if (selStop) p.set('stop', selStop.join('|'));
     if (boardSelStop) p.set('bst', boardSelStop.join('|'));
+    p.set('dwm', dwellMetric);
+    if (dwellSelStop) p.set('dwst', dwellSelStop.join('|'));
     p.set('ixbin', $('fInxBin').value); if (ixSel) p.set('ixseg', ixSel);
     if (splitPct != null) p.set('split', splitPct);
     if (Object.keys(BRK).length) p.set('brk', Object.entries(BRK).map(([k, b]) => k + ':' + b.join(',')).join('|'));
@@ -2572,7 +2903,7 @@ const DATA = /*__DATA__*/null;
       drawSelection(s); drawHeat(s);
     } else { $('corrNote').textContent = 'Corridor tables not built. Run scripts/python/njt_corridor.py, then rebuild the dashboard.'; }
     if (RUNS.length) drawRuns(s); else $('runsNote').textContent = 'Run profiles not built. Run scripts/python/njt_run_profiles.py, then rebuild the dashboard.';
-    drawBoard(s);
+    drawBoard(s); drawDwell(s);
     syncScheme2(); ixTimeMode();
     dgNow = null;
     if (DL_OK) drawDiag(s); else { $('diagLede').textContent = 'Delay causes not built. Run scripts/python/njt_us9_signals.py and njt_delay_causes.py, then rebuild the dashboard.'; $('diagMethod').textContent = ''; }
@@ -2593,12 +2924,16 @@ const DATA = /*__DATA__*/null;
   const IX_CTRLS = new Set([$('fInxWin'), $('fInxDow'), $('fInxMetric'), $('fInxTime'), $('lInxStops'), $('lInxPings'), $('lInxRoad')]);
   const BOARD_CTRLS = new Set([$('fBoardMapColor'), $('fBoardMetric'), $('lBoardStops'), $('lBoardLines')]);   // redraw only the board tab
   const BOARD_BA_CTRLS = new Set([$('fBoardScope'), $('lBoardBARoutes'), $('lBoardBANet'), $('lBoardBALabels')]);  // own handler fires
+  const DWELL_CTRLS = new Set([$('fDwellMapColor'), $('lDwellStops'), $('lDwellLines')]);                       // redraw only the dwell tab
+  const DWELL_BA_CTRLS = new Set([$('fDwellScope'), $('lDwellBARoutes'), $('lDwellBALabels')]);                 // own handler fires
   [...Object.values(HASH), ...Object.values(CHK)].forEach(el => el.addEventListener('change', () => {
     if (el === $('fBase')) { Object.values(MAPS).forEach(m => m.setBase(el.value)); writeHash(); return; }
     if (el === $('fSelMode') || RUN_CTRLS.has(el)) { writeHash(); return; }  // handled by their own listeners
     if (el === $('fDiagKind')) { writeHash(); return; }   // own listener
     if (BOARD_BA_CTRLS.has(el)) { writeHash(); return; }                                          // own listener (just redraws the by-stop chart)
+    if (DWELL_BA_CTRLS.has(el)) { writeHash(); return; }                                          // own listener
     if (BOARD_CTRLS.has(el)) { drawBoard(state()); writeHash(); return; }                         // board-only controls
+    if (DWELL_CTRLS.has(el)) { drawDwell(state()); writeHash(); return; }                         // dwell-only controls
     if (IX_CTRLS.has(el)) { ixTimeMode(); dgNow = null; if (IX_OK) drawInrix(state()); writeHash(); return; }   // INRIX-only controls redraw just that tab · dgNow depends on win/dow so invalidate it too
     if (el === $('fSegColor')) { syncMetric(el); return; }
     refresh(); }));

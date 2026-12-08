@@ -72,8 +72,12 @@ Python scripts for traffic data manipulation. Code is committed; data is not.
 - Dashboard theme is the MBI Mobility Platform one (tokens copied from
   `MBI-Dashboard/web/styles.css` into the template's `:root`, light + dark).
   Read colours in JS through `C` (built from the tokens), never hard-code hex.
-  Tabs: diag (default), inrix, corr, board ("Ridership"), runs, perf
-  ("On-time performance"); secondary charts live in `<details class="more">`.
+  Tabs: diag (default), inrix, corr, board ("Ridership"), dwell
+  ("Dwell time"), runs, perf ("On-time performance"); secondary charts live
+  in `<details class="more">`. dwell reads the same stop payload and uses a
+  local `dwellMetric` variable (median / p90 / per_pax); terminals are
+  filtered out via `dwellIsTerminal` because the APC feed sets dwell = 0 at
+  trip endpoints. The by-hour chart aggregates HOUR_ROWS trip-weighted.
   The board tab reads the same stop payload as perf (per route /
   direction / daytype / period / hour) and uses `fBoardMetric`
   (total / per_trip / per_hour) for its figures and the map colour. When

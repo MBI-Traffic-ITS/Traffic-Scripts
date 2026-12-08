@@ -106,6 +106,12 @@ its main charts and keeps the rest under **More detail**. Five tabs:
   clicked segment and the segment by hour heat map.
 - **Corridor times**: stop-to-stop segment map and table, segment selection,
   corridor travel time by entry hour, cumulative time along the timepoints.
+- **Dwell time**: how long buses sit at each stop, from the APC
+  arrival-to-departure clock. Map coloured by median / p90 / seconds per
+  passenger (local Show-as toggle); by-stop chart with NB/SB split and
+  numeric labels; per route × direction summary; by hour of day (median bars
+  with a p90 overlay); top dwell stops; stop dwell table. Terminals are
+  excluded because arrival and departure share a clock in the APC feed.
 - **Ridership**: who gets on and off. Map coloured by boardings /
   alightings / activity / net load change; by-stop bars drawn separately for
   Northbound and Southbound when Direction = Both, stacked by route, with the
