@@ -94,7 +94,7 @@ hours sit in a bar under the top bar and apply to every tab. **Options**
 opens a drawer with the map layers, the tab's own settings and the
 downloads. The map takes the left half; drag the divider to change the
 split (remembered per browser; double-click to reset). Each tab opens with
-its main charts and keeps the rest under **More detail**. Five tabs:
+its main charts and keeps the rest under **More detail**. Seven tabs:
 
 - **Delay diagnosis**: where and why buses lose time on US-9. Minutes lost
   per run at bus stops, at signals and in between, against the delay of cars
@@ -107,11 +107,15 @@ its main charts and keeps the rest under **More detail**. Five tabs:
 - **Corridor times**: stop-to-stop segment map and table, segment selection,
   corridor travel time by entry hour, cumulative time along the timepoints.
 - **Dwell time**: how long buses sit at each stop, from the APC
-  arrival-to-departure clock. Map coloured by median / p90 / seconds per
-  passenger (local Show-as toggle); by-stop chart with NB/SB split and
-  numeric labels; per route × direction summary; by hour of day (median bars
-  with a p90 overlay); top dwell stops; stop dwell table. Terminals are
-  excluded because arrival and departure share a clock in the APC feed.
+  arrival-to-departure clock. Show-as toggle switches every chart below
+  between **median**, **mean**, **std dev**, **p90**, and **seconds per
+  passenger**; nine KPI tiles including the trip-weighted population mean
+  and the total trip-minutes spent dwelling. By-stop chart with NB/SB
+  split and numeric labels; per route × direction summary; by hour of day
+  (mean bars grow ± std error bars; median mode keeps a p90 overlay);
+  top dwell stops; stop dwell table. Terminals are excluded because
+  arrival and departure share a clock in the APC feed. Methodology is
+  below under **How dwell time is computed**.
 - **Ridership**: who gets on and off. Map coloured by boardings /
   alightings / activity / net load change; by-stop bars drawn separately for
   Northbound and Southbound when Direction = Both, stacked by route, with the
@@ -165,7 +169,68 @@ and load profile as CSV. It needs internet access for the map tiles and the
 Leaflet / Plotly libraries.
 
 Column definitions, data-quality flags, key numbers, and suggested next steps:
-[docs/njt_mar2025_data_notes.md](docs/njt_mar2025_data_notes.md).
+[docs/njt_mar2025_data_notes.md](docs/njt_mar2025_data_notes.md) and
+[docs/njt_sep2026_data_notes.md](docs/njt_sep2026_data_notes.md). Delay
+causes (stops / signals / between) are written up in
+[docs/njt_delay_causes.md](docs/njt_delay_causes.md).
+
+### How dwell time is computed
+
+From the APC (Automatic Passenger Counter) feed. Every stop event carries
+`arr_time` (doors open) and `dep_time` (doors close) on the bus's own clock,
+converted to seconds since midnight and unwrapped past midnight by
+`load_apc()` in `njt_common.py`.
+
+1. **Raw formula** (`njt_common.load_apc`, line ~126):
+   ```python
+   apc["dwell_sec"] = apc["dep_time_sec"] - apc["arr_time_sec"]
+   ```
+2. **Validity filter** (`njt_common.stop_performance`):
+   ```python
+   dwell_ok = ~is_first & ~is_last & dwell_sec.between(0, 900)
+   ```
+   Trip first and last stops are dropped (the APC often records
+   `arr_time == dep_time` or a pull-in / layover offset there). Values must
+   be in [0, 900] s — negatives are clock errors, zeros are silent events,
+   and the > 15 min tail is clipped as a scheduled-layover or logging error.
+3. **Aggregate** per route × direction × stop (and per daytype / period /
+   hour):
+   ```python
+   med_dwell_s   = ("dwell_use", "median")
+   mean_dwell_s  = ("dwell_use", "mean")
+   std_dwell_s   = ("dwell_use", "std")
+   p90_dwell_s   = ("dwell_use", lambda s: s.quantile(.90))
+   dwell_per_pax = median of (dwell_sec / activity)   # activity = boardings + alightings
+   ```
+4. In the dashboard, the Dwell tab additionally drops stops with
+   `med_dwell_s == 0 || null` (treated as terminals that had no non-first /
+   non-last trip-rows).
+
+**Caveats.** APC clock, not GPS; it is door-open-to-door-close plus any
+lingering before departure. About 4.5 % of Sep 2026 stop rows have missing
+`arr_time` / `dep_time` and never contribute. The 900 s cap truncates true
+layovers — Route 132 outbound's Strickland Rd P&R median sits at 672 s,
+right at the edge; longer layovers become missing at that trip instance,
+not clipped to 900. `dwell_per_pax` is the median of per-row
+`dwell_sec / activity` (where activity > 0), not a least-squares fit —
+it approximates but does not equal the per-passenger slope a dwell-time
+regression would produce.
+
+### Sharing a dashboard
+
+The default build embeds every data source available at build time,
+including the licensed INRIX comparison (its source path is the only local
+filesystem leak the payload contains). A `--shareable` flag writes a
+sanitised page you can commit and publish:
+
+```powershell
+python scripts/python/njt_build_dashboard.py --shareable  # html/njt_dashboard_<dataset>_shareable.html
+```
+
+The shareable build skips the INRIX data (the Bus-vs-traffic tab shows its
+empty state) and contains no local filesystem paths. `.gitignore` keeps the
+full page out of git but lets `*_shareable.html` in. A `.github/workflows/`
+Action publishes them through GitHub Pages on every push to `main`.
 
 ## Conventions
 
