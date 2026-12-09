@@ -219,18 +219,24 @@ regression would produce.
 ### Sharing a dashboard
 
 The default build embeds every data source available at build time,
-including the licensed INRIX comparison (its source path is the only local
-filesystem leak the payload contains). A `--shareable` flag writes a
+including the licensed INRIX comparison. The embedded INRIX `source` path
+also leaks your local filesystem location. A `--shareable` flag writes a
 sanitised page you can commit and publish:
 
 ```powershell
 python scripts/python/njt_build_dashboard.py --shareable  # html/njt_dashboard_<dataset>_shareable.html
 ```
 
-The shareable build skips the INRIX data (the Bus-vs-traffic tab shows its
-empty state) and contains no local filesystem paths. `.gitignore` keeps the
-full page out of git but lets `*_shareable.html` in. A `.github/workflows/`
+The shareable build keeps the full INRIX comparison but replaces
+`inrix.meta.source` with a short attribution string so the embedded page
+carries no local filesystem paths. `.gitignore` keeps the full `*.html`
+build out of git but lets `*_shareable.html` in. A `.github/workflows/`
 Action publishes them through GitHub Pages on every push to `main`.
+
+**Only publish if your INRIX / NJ TRANSIT data-use agreement permits
+redistribution.** The shareable INRIX payload is 13.8 MB of per-segment
+15-minute percentile travel times plus per-run bus-vs-INRIX pairings —
+derived values, not raw readings, but still covered by most INRIX licences.
 
 ## Conventions
 

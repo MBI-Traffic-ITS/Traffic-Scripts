@@ -260,13 +260,16 @@ else:
 # ---------------------------------------------------------------- INRIX travel times + bus comparison (inrix_prep.py, inrix_bus_compare.py)
 inrix = {}
 INRIX_DIR = DATA_PROCESSED / "inrix"
-if SHAREABLE:
-    log("shareable build: skipping licensed INRIX comparison (Bus-vs-traffic tab will show 'INRIX data not built')")
-elif (INRIX_DIR / "distributions.json").exists() and (INRIX_DIR / "segments.geojson").exists():
+if (INRIX_DIR / "distributions.json").exists() and (INRIX_DIR / "segments.geojson").exists():
     dist = json.loads((INRIX_DIR / "distributions.json").read_text(encoding="utf-8"))
     geo = json.loads((INRIX_DIR / "segments.geojson").read_text(encoding="utf-8"))
+    # Shareable build: strip the local filesystem path from dist.meta.source (it leaks the user's OneDrive location) and keep everything else.
+    meta = dict(dist["meta"])
+    if SHAREABLE:
+        meta["source"] = "INRIX Travel Times (per NJ TRANSIT / INRIX agreement)"
+        log("shareable build: INRIX comparison included; stripping local source path from inrix.meta.source")
     inrix = {
-        "meta": dist["meta"],
+        "meta": meta,
         "windows": dist["windows"],
         "seg_cols": ["id", "dir", "label", "mi", "order", "pos_a", "pos_b", "pts"],
         "segs": [[f["id"], p["direction"], p["label"], r(p["length_mi"], 3), p["order"], r(p.get("pos_a"), 4), r(p.get("pos_b"), 4),
